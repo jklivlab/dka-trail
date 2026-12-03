@@ -888,8 +888,10 @@ function enableTouch() {
   });
   setInterval(renderPad, 120); fit(); if (stepIdx === 0) go(0);
 }
-window.addEventListener('touchstart', enableTouch, { passive: true });
-if ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /[?&]touch=1/.test(location.search)) enableTouch();
+if (!/[?&]touch=0/.test(location.search)) {
+  window.addEventListener('touchstart', enableTouch, { passive: true });
+  if ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /[?&]touch=1/.test(location.search)) enableTouch();
+}
 
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { go(0); }); else go(0);
 go(0);
