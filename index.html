@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The DKA Trail</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #stage {
+    position: absolute; left: 50%; top: 50%; width: 960px; height: 720px;
+    background: #000; color: #f2f2f2; font-family: 'VT323', 'Courier New', monospace;
+    font-size: 27px; line-height: 1.08; transform-origin: center center; overflow: hidden;
+  }
+  #stage::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,0.18) 3px);
+  }
+  .g { color: #55ff55; } .r { color: #ff5555; } .y { color: #ffff55; } .c { color: #55ffff; } .dim { color: #aaaaaa; }
+  #bar { height: 32px; padding: 2px 16px 0; display: flex; justify-content: space-between; color: #55ff55; border-bottom: 2px solid #55ff55; box-sizing: border-box; }
+  #mon { height: 62px; display: flex; border-bottom: 2px solid #55ff55; box-sizing: border-box; background: #001a00; }
+  #mon .cell { flex: 1; text-align: center; border-right: 1px solid #0a5a0a; padding-top: 2px; }
+  #mon .cell:last-child { border-right: none; }
+  #mon .lab { font-size: 18px; color: #2fbf2f; line-height: 1; }
+  #mon .val { font-size: 32px; color: #7dff7d; line-height: 1; text-shadow: 0 0 6px #1fae1f; }
+  #mon .val.chg { color: #ffff55; text-shadow: 0 0 6px #b0b020; }
+  #mon .val.alarm { color: #ff5555; text-shadow: 0 0 6px #b02020; }
+  #scene { display: block; width: 960px; height: 176px; image-rendering: pixelated; border-bottom: 2px solid #55ff55; }
+  #main { padding: 10px 22px 0; box-sizing: border-box; height: 412px; overflow: hidden; }
+  #main.tall { height: 590px; }
+  #foot { position: absolute; left: 0; right: 0; bottom: 4px; height: 30px; padding: 0 22px; color: #55ff55; display: flex; justify-content: space-between; }
+  p { margin: 0 0 8px; }
+  .choice { margin: 0 0 3px; padding-left: 38px; text-indent: -38px; }
+  .choice.picked { color: #000; background: #55ff55; }
+  .choice.faded { color: #666; }
+  .card { border: 2px dashed #ffff55; color: #ffff55; padding: 4px 12px; margin: 8px 0; }
+  .odds { color: #aaaaaa; font-size: 23px; margin-top: 6px; }
+  .odds .hit { color: #f2f2f2; }
+  .blink { animation: blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity: 0; } }
+  .title { font-size: 92px; text-align: center; color: #55ff55; line-height: 0.9; margin: 26px 0 6px; text-shadow: 4px 4px 0 #0a5a0a; }
+  .center { text-align: center; }
+  .teach h2 { font-size: 30px; font-weight: normal; color: #ffff55; margin: 0 0 4px; border-bottom: 2px solid #ffff55; }
+  .teach .ans { color: #55ff55; margin: 0 0 8px; }
+  .teach .b { margin: 0 0 4px; padding-left: 26px; text-indent: -26px; font-size: 25px; }
+  .teach .b.sub { padding-left: 60px; color: #55ffff; }
+  .teach .src { position: absolute; left: 22px; right: 22px; bottom: 38px; font-size: 20px; color: #aaaaaa; }
+  .shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; margin: 6px 0 8px; }
+  .item { cursor: pointer; padding: 0 6px; border: 1px solid #333; }
+  .item:hover { border-color: #55ff55; }
+  .item.on { background: #55ff55; color: #000; }
+  .asked { font-size: 23px; color: #55ffff; margin: 0 0 2px; }
+  table.labs { border-collapse: collapse; width: 100%; font-size: 25px; }
+  table.labs td { padding: 0 10px 0 0; }
+  table.labs td.v { color: #f2f2f2; } table.labs td.k { color: #55ff55; }
+  .stone-wrap { display: flex; gap: 30px; align-items: flex-end; justify-content: center; margin-top: 12px; }
+  .stone { width: 300px; background: #aaaaaa; color: #000; text-align: center; border-radius: 120px 120px 0 0; padding: 46px 18px 26px; box-shadow: 14px 0 0 #555 inset; font-size: 28px; }
+  .grass { height: 16px; background: #00aa00; margin: 0 -22px; } .dirt { height: 26px; background: #aa5500; margin: 0 -22px 10px; }
+  .dice { font-size: 120px; text-align: center; color: #ffff55; line-height: 1; margin-top: 30px; }
+  .score td { padding: 0 24px 2px 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bar"><span id="bar-l"></span><span id="bar-r"></span></div>
+  <div id="mon"></div>
+  <canvas id="scene" width="480" height="88"></canvas>
+  <div id="main"></div>
+  <div id="foot"><span id="foot-l"></span><span id="foot-r"></span></div>
+</div>
+<script>
+(function () {
+'use strict';
+
+/* ---------- helpers ---------- */
+var $ = function (id) { return document.getElementById(id); };
+var stage = $('stage'), main = $('main'), sceneEl = $('scene'), ctx = sceneEl.getContext('2d');
+function fit() {
+  var s = Math.min(window.innerWidth / 960, window.innerHeight / 720);
+  stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+}
+window.addEventListener('resize', fit); fit();
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+/* ---------- sound ---------- */
+var AC = null, muted = false;
+function tone(freq, dur, type, vol, when) {
+  if (muted) return;
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    var o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + (when || 0);
+    o.type = type || 'square'; o.frequency.value = freq; g.gain.value = vol || 0.05;
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur);
+  } catch (e) {}
+}
+var sfx = {
+  pick: function () { tone(660, 0.07); },
+  good: function () { tone(523, 0.1); tone(659, 0.1, 'square', 0.05, 0.1); tone(784, 0.18, 'square', 0.05, 0.2); },
+  bad: function () { tone(196, 0.18, 'sawtooth'); tone(147, 0.3, 'sawtooth', 0.05, 0.18); },
+  dead: function () { tone(880, 1.6, 'square', 0.04); },
+  roll: function () { tone(300 + Math.random() * 500, 0.04); },
+  step: function () { tone(120, 0.03, 'square', 0.03); }
+};
+
+/* ---------- state ---------- */
+var S = { ua: false, hcg: false, fluid: 'LR', glargine: false, delay: 0, lowK: 3.4, lowGlu: 170, picks: [] };
+var META = { rewinds: 0, tombs: 0 };
+var keys = {};            // current key handlers
+var typing = null;        // active typewriter
+
+/* ---------- monitor ---------- */
+var MON_KEYS = [['HR', 'HR'], ['BP', 'BP'], ['RR', 'RR'], ['T', 'TEMP'], ['GLU', 'GLUCOSE'], ['K', 'K+'], ['pH', 'pH'], ['HCO3', 'HCO3'], ['BOHB', 'BOHB']];
+var monVals = {};
+function setMon(vals, alarm) {
+  var html = '';
+  MON_KEYS.forEach(function (k) {
+    var v = vals[k[0]] === undefined ? '--' : vals[k[0]];
+    var cls = 'val';
+    if (monVals[k[0]] !== undefined && monVals[k[0]] !== v) cls += ' chg';
+    if (alarm && alarm.indexOf(k[0]) >= 0) cls = 'val alarm';
+    html += '<div class="cell"><div class="lab">' + k[1] + '</div><div class="' + cls + '">' + esc(v) + '</div></div>';
+  });
+  $('mon').innerHTML = html; monVals = clone(vals);
+}
+function patchMon(p, alarm) { var v = clone(monVals); for (var k in p) v[k] = p[k]; setMon(v, alarm); }
+
+/* ---------- scene (pixel trail) ---------- */
+var LANDMARKS = ['Triage Landing', 'Fluid Springs', 'Fort Potassium', 'Insulin Rock', 'The pH River', 'Glucose 250 Crossing', 'Stalled Wagon Gulch', 'Gap Closure Pass', 'ICU Valley'];
+var GAP = 420, cam = 0, wheel = 0, sceneMode = 'trail', sceneLabel = '';
+function px(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+function drawLandmark(i, x) {
+  var g = 66;
+  if (i === 0) { px(x, g - 22, 30, 22, '#f2f2f2'); px(x + 4, g - 28, 22, 6, '#f2f2f2'); px(x + 12, g - 18, 6, 14, '#ff5555'); px(x + 8, g - 14, 14, 6, '#ff5555'); }
+  else if (i === 1) { px(x, g - 6, 34, 6, '#55ffff'); px(x + 6, g - 10, 22, 4, '#55ffff'); px(x + 14, g - 24, 4, 14, '#aa5500'); px(x + 8, g - 26, 16, 3, '#aa5500'); }
+  else if (i === 2) { px(x, g - 26, 44, 26, '#aa5500'); for (var k = 0; k < 5; k++) px(x + k * 10, g - 32, 5, 6, '#aa5500'); px(x + 17, g - 14, 10, 14, '#000'); px(x + 20, g - 46, 2, 14, '#aaaaaa'); px(x + 22, g - 46, 12, 7, '#ffff55'); }
+  else if (i === 3) { px(x + 8, g - 14, 30, 14, '#aaaaaa'); px(x + 14, g - 30, 16, 16, '#aaaaaa'); px(x + 18, g - 42, 8, 12, '#aaaaaa'); px(x + 30, g - 14, 8, 14, '#555'); }
+  else if (i === 4 || i === 5) { px(x, g - 2, 70, 14, '#3355ff'); for (var w = 0; w < 6; w++) px(x + 4 + w * 11, g + 2 + (w % 2) * 4, 6, 2, '#55ffff'); }
+  else if (i === 6) { px(x + 14, g - 30, 4, 30, '#aa5500'); px(x + 4, g - 26, 12, 3, '#aa5500'); px(x + 16, g - 20, 14, 3, '#aa5500'); px(x + 26, g - 28, 3, 9, '#aa5500'); }
+  else if (i === 7) { for (var m = 0; m < 12; m++) { px(x + m * 3, g - m * 4, 3, m * 4, '#aaaaaa'); px(x + 72 - m * 3, g - m * 4, 3, m * 4, '#aaaaaa'); } px(x + 30, g - 46, 12, 6, '#f2f2f2'); }
+  else if (i === 8) { px(x, g - 40, 54, 40, '#f2f2f2'); for (var a = 0; a < 3; a++) for (var b = 0; b < 2; b++) px(x + 6 + a * 16, g - 34 + b * 12, 8, 7, '#3355ff'); px(x + 22, g - 12, 10, 12, '#000'); px(x + 24, g - 54, 6, 14, '#ff5555'); px(x + 20, g - 50, 14, 6, '#ff5555'); }
+}
+function drawWagon(x, moving) {
+  var g = 66, b = moving && (wheel % 8 < 4) ? 1 : 0;
+  px(x + 4, g - 26 - b, 34, 12, '#f2f2f2'); px(x + 8, g - 30 - b, 26, 4, '#f2f2f2');
+  px(x + 19, g - 25 - b, 4, 9, '#ff5555'); px(x + 16, g - 22 - b, 10, 3, '#ff5555');
+  px(x + 2, g - 14 - b, 38, 7, '#aa5500');
+  px(x + 40, g - 38 - b, 2, 24, '#aaaaaa'); px(x + 38, g - 40 - b, 6, 5, '#55ffff');
+  var ph = (wheel % 8 < 4);
+  [x + 6, x + 28].forEach(function (wx) {
+    px(wx, g - 8, 9, 9, '#aaaaaa'); px(wx + 2, g - 6, 5, 5, '#000');
+    if (ph) px(wx + 4, g - 8, 1, 9, '#aaaaaa'); else px(wx, g - 4, 9, 1, '#aaaaaa');
+  });
+  px(x + 42, g - 12 - b, 12, 2, '#aa5500');
+}
+function drawScene(moving) {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 480, 88);
+  if (sceneMode === 'night') {
+    px(400, 10, 12, 12, '#ffff55'); px(404, 10, 8, 8, '#000');
+    [[40, 14], [120, 30], [200, 8], [300, 24], [350, 12], [450, 40], [80, 44]].forEach(function (s) { px(s[0], s[1], 1, 1, '#f2f2f2'); });
+    px(190, 30, 100, 36, '#555'); px(196, 38, 14, 10, '#ffff55'); px(232, 50, 16, 16, '#000'); px(268, 38, 14, 10, '#ffff55');
+    px(222, 18, 36, 12, '#555'); px(236, 20, 8, 8, '#ff5555');
+    px(0, 66, 480, 3, '#55ff55'); px(0, 69, 480, 19, '#003300');
+  } else {
+    for (var i = 0; i < 9; i++) {
+      var hx = (i * 173 - cam * 0.25) % 620; if (hx < -90) hx += 620;
+      px(hx, 44, 60, 22, '#003300'); px(hx + 12, 36, 34, 8, '#003300');
+    }
+    px(0, 66, 480, 3, '#55ff55'); px(0, 69, 480, 19, '#002200');
+    for (var d = 0; d < 40; d++) { var dx = (d * 37 - cam) % 480; if (dx < 0) dx += 480; px(dx, 74 + (d % 3) * 4, 6, 1, '#aa5500'); }
+    for (var L = 0; L < LANDMARKS.length; L++) {
+      var lx = 150 + L * GAP - cam;
+      if (lx > -90 && lx < 500) drawLandmark(L, lx);
+    }
+    drawWagon(70, moving);
+  }
+  if (sceneLabel) {
+    ctx.fillStyle = '#ffff55'; ctx.font = '16px VT323, monospace'; ctx.textAlign = 'center';
+    ctx.fillText(sceneLabel, 240, 14);
+  }
+}
+function travel(from, to, done) {
+  var a = from * GAP, b = to * GAP, t0 = null, dur = 2300, stopped = false;
+  sceneLabel = 'Traveling to ' + LANDMARKS[to] + '...';
+  keys = { space: function () { stopped = true; } };
+  function frame(ts) {
+    if (!t0) t0 = ts;
+    var f = Math.min(1, (ts - t0) / dur); if (stopped) f = 1;
+    cam = a + (b - a) * f; wheel++; if (wheel % 6 === 0) sfx.step();
+    drawScene(f < 1);
+    if (f < 1) requestAnimationFrame(frame);
+    else { sceneLabel = LANDMARKS[to]; drawScene(false); done(); }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- screen plumbing ---------- */
+function layout(tall) { sceneEl.style.display = tall ? 'none' : 'block'; main.className = tall ? 'tall' : ''; }
+function foot(l, r) { $('foot-l').innerHTML = l || ''; $('foot-r').innerHTML = r || ''; }
+function bar(l, r) { $('bar-l').textContent = l; $('bar-r').textContent = r; }
+function hourLabel(h) {
+  var hh = Math.floor(h), mm = Math.round((h - hh) * 60), d = Math.round(S.delay * 10) / 10;
+  return 'HOUR ' + hh + ':' + (mm < 10 ? '0' : '') + mm + (d > 0 ? '  (+' + d + ' h lost)' : '');
+}
+function typeText(el, text, done) {
+  var i = 0, timer;
+  function finish() { clearInterval(timer); el.textContent = text; typing = null; done(); }
+  typing = finish;
+  timer = setInterval(function () { i += 3; el.textContent = text.slice(0, i); if (i >= text.length) finish(); }, 16);
+}
+
+/* ---------- content ---------- */
+var HISTORY = {
+  KeyU: ['Urinary symptoms', 'Burning with urination and right-sided back pain for two days.'],
+  KeyI: ['Insulin', 'Glargine 20 units nightly, lispro with meals. She stopped both yesterday because she was not eating.'],
+  KeyA: ['Abdominal exam', 'Mild diffuse tenderness. No guarding.'],
+  KeyB: ['Back and flank exam', 'Right costovertebral angle tenderness.'],
+  KeyP: ['Last period', 'Two weeks ago.'],
+  KeyD: ['Alcohol or drugs', 'None.'],
+  KeyW: ['Weight', '60 kg.']
+};
+var SHELF = ['Arterial blood gas', 'Basic metabolic panel', 'BOHB', 'Blood cultures', 'Chest x-ray', 'CBC', 'ECG', 'Lactate', 'Lipase', 'Magnesium', 'Phosphate', 'Serum osmolality', 'Troponin', 'Urinalysis', 'Urine hCG', 'Urine ketones', 'Venous blood gas'];
+var KEY_TESTS = ['Venous blood gas', 'Basic metabolic panel', 'BOHB', 'ECG', 'Urinalysis', 'Urine hCG'];
+
+var BASE = { HR: '128', BP: '96/58', RR: '32', T: '38.6', GLU: '486' };
+
+var NODES = {};
+
+NODES.n2 = {
+  lm: 1, hour: 0.17, title: 'RATIONS',
+  mon: function () { return BASE; },
+  text: 'Maya is dry. HR 128, BP 96/58. Labs are pending. Set the rations.',
+  choices: [
+    { t: 'Normal saline at 250 mL/h, no bolus', o: [{ tone: 'bad', delay: 1, mon: { HR: '134', BP: '88/50' }, alarm: ['BP'], text: 'Hour 1: HR 134, BP 88/50. Her creatinine is rising. You lose 1 hour catching up.' }] },
+    { t: "Lactated Ringer's 1 L bolus, then reassess", o: [{ tone: 'good', set: { fluid: 'LR' }, mon: { HR: '116', BP: '104/62', GLU: '430' }, text: 'Hour 1: HR 116, BP 104/62. Glucose is 430 and she has had no insulin yet.' }] },
+    { t: 'Normal saline 1 L bolus, then reassess', o: [{ tone: 'good', set: { fluid: 'NS' }, mon: { HR: '116', BP: '104/62', GLU: '430' }, text: 'Hour 1: HR 116, BP 104/62. Glucose is 430 and she has had no insulin yet.' }] },
+    { t: "Lactated Ringer's 30 mL/kg bolus", o: [{ tone: 'good', set: { fluid: 'LR' }, mon: { HR: '114', BP: '106/62', GLU: '425' }, text: 'Hour 1: HR 114, BP 106/62. Glucose is 425 and she has had no insulin yet.' }] }
+  ],
+  teach: {
+    ans: "Lactated Ringer's or saline, 1 L bolus, then reassess",
+    b: ['Fluids come first. Most adults in DKA need a 2 to 4 L isotonic fluid bolus over the first few hours.',
+      'Fluid alone lowers glucose 50 to 70 mg/dL per hour.',
+      "Lactated Ringer's or saline are both acceptable. Balanced fluid resolves DKA faster.",
+      'At risk of volume overload: consider 250 to 500 mL boluses with reassessment.',
+      '  Older adults, heart failure, kidney failure, pregnancy'],
+    src: '2024 consensus report (Umpierrez); Yan & Haas, Ann Emerg Med 2026'
+  }
+};
+
+NODES.n3 = {
+  lm: 2, hour: 1, title: 'FORT POTASSIUM',
+  mon: function () { return { HR: '116', BP: '104/62', RR: '32', T: '38.6', GLU: '430', K: '3.4', pH: '7.15', HCO3: '6', BOHB: '7.2' }; },
+  labs: true,
+  text: 'The insulin drip is primed. Urine output is 60 mL/h. What is the best next step?',
+  choices: [
+    { t: 'Insulin 0.1 units/kg/h and KCl 20 mEq/h', o: [
+      { p: 60, tone: 'bad', delay: 1, lowK: 2.9, mon: { K: '2.9' }, alarm: ['K'], text: 'Hour 2: potassium 2.9. Frequent PVCs on the monitor. You hold the insulin anyway and lose 1 hour.' },
+      { p: 15, tone: 'death', lowK: 2.6, mon: { K: '2.6', HR: 'VT', BP: '--' }, alarm: ['K', 'HR'], text: 'Hour 2: potassium 2.6. Ventricular tachycardia. No pulse.', epitaph: ['HERE LIES', 'MAYA', 'K+ 2.6', 'The insulin was', 'ready first.'] },
+      { p: 25, tone: 'ok', lowK: 3.2, mon: { K: '3.2' }, text: 'Hour 2: potassium 3.2. No arrhythmia. This time.' }] },
+    { t: 'Insulin 0.1 units/kg/h and KCl 40 mEq per liter of fluid', o: [
+      { p: 50, tone: 'bad', delay: 1, lowK: 2.7, mon: { K: '2.7' }, alarm: ['K'], text: 'Hour 2: potassium 2.7. Runs of ventricular tachycardia. Insulin held. You lose 1 hour.' },
+      { p: 20, tone: 'death', lowK: 2.5, mon: { K: '2.5', HR: 'VT', BP: '--' }, alarm: ['K', 'HR'], text: 'Hour 2: potassium 2.5. Sustained ventricular tachycardia. No pulse.', epitaph: ['HERE LIES', 'MAYA', 'K+ 2.5', 'The insulin was', 'ready first.'] },
+      { p: 30, tone: 'ok', lowK: 3.1, mon: { K: '3.1' }, text: 'Hour 2: potassium 3.1. No arrhythmia. This time.' }] },
+    { t: 'Insulin 0.1 units/kg/h', o: [
+      { p: 45, tone: 'bad', delay: 2, lowK: 2.5, mon: { K: '2.5' }, alarm: ['K'], text: 'Hour 2: potassium 2.5. Ventricular tachycardia with a pulse, and she cannot lift her arms. You lose 2 hours.' },
+      { p: 40, tone: 'death', lowK: 2.3, mon: { K: '2.3', HR: 'VF', BP: '--' }, alarm: ['K', 'HR'], text: 'Hour 2: potassium 2.3. Ventricular fibrillation.', epitaph: ['HERE LIES', 'MAYA', 'K+ 2.3', 'The insulin was', 'ready first.'] },
+      { p: 15, tone: 'ok', lowK: 3.0, mon: { K: '3.0' }, text: 'Hour 2: potassium 3.0. No arrhythmia. This time.' }] },
+    { t: 'KCl 20 mEq/h and recheck potassium', o: [
+      { p: 85, tone: 'good', mon: { K: '3.7' }, text: 'Hour 2: potassium 3.7. The glucose has barely moved, which feels like lost time. Now it is safe to start.' },
+      { p: 15, tone: 'ok', delay: 1, mon: { K: '3.5' }, text: 'Hour 2: potassium 3.5. Not above 3.5 yet. One more hour of replacement.' }] }
+  ],
+  teach: {
+    ans: 'KCl 20 mEq/h and recheck potassium',
+    b: ['Potassium under 3.5: no insulin. Replace first, start insulin once above 3.5.',
+      'The serum number hides a total body deficit of 3 to 6 mEq/kg.',
+      '5 to 10% of patients arrive with potassium under 3.5.',
+      'Potassium of 2.5 or lower during treatment: threefold mortality.',
+      'Replace at 10 to 20 mEq/h on a monitor.'],
+    src: '2024 consensus report (Umpierrez)'
+  }
+};
+
+NODES.n4 = {
+  lm: 3, hour: 2, title: 'SETTING THE PACE',
+  mon: function () { return { HR: '114', BP: '106/62', RR: '32', T: '38.6', GLU: '400', K: '3.7', pH: '7.14', HCO3: '6', BOHB: '7.2' }; },
+  text: 'Potassium 3.7. Two liters are in. Set the pace.',
+  choices: [
+    { t: 'Regular insulin 0.1 units/kg IV bolus, then 0.1 units/kg/h', o: [{ tone: 'ok', lowK: 3.2, mon: { GLU: '290', K: '3.2' }, alarm: ['K'], text: 'Glucose falls 110 in the first hour. Potassium is 3.2 at the next check.' }] },
+    { t: 'Regular insulin 0.14 units/kg/h, no bolus', o: [{ tone: 'ok', mon: { GLU: '320' }, text: 'Glucose falls about 80 mg/dL per hour.', card: 'NO CONSENSUS: an older guideline alternative. It is not in the 2024 report.' }] },
+    { t: 'Regular insulin 0.1 units/kg/h, no bolus', o: [
+      { p: 50, tone: 'good', mon: { GLU: '340', K: '4.0' }, text: 'Glucose falls about 60 mg/dL per hour. Potassium holds at 4.0.' },
+      { p: 50, tone: 'ok', lowK: 3.4, mon: { GLU: '340', K: '3.4' }, text: 'Glucose falls about 60 mg/dL per hour. At hour 6 the potassium is 3.4 despite replacement. About half of patients become hypokalemic during treatment. You increase the potassium.' }] },
+    { t: 'Lispro 0.2 units/kg subcutaneous every 2 hours', o: [{ tone: 'bad', delay: 2, text: 'Hour 4: BOHB unchanged at 7.0. You start the drip and lose 2 hours.' }] }
+  ],
+  nurse: true,
+  teach: {
+    ans: 'Regular insulin 0.1 units/kg/h, no bolus',
+    b: ['Regular insulin 0.1 units/kg/h IV. No routine bolus.',
+      'Potassium in the fluids once it is under 5 and she is making urine. Target 4 to 5.',
+      'About half of patients become hypokalemic during treatment despite replacement. Recheck at 2 hours, then every 4.',
+      'Continue home basal insulin at the usual dose during the drip.'],
+    src: '2024 consensus report (Umpierrez); Yan & Haas, Ann Emerg Med 2026; Ammar, Ann Pharmacother 2026'
+  }
+};
+
+NODES.n5 = {
+  lm: 4, hour: 3, title: 'THE RIVER CROSSING',
+  mon: function () { return { HR: '132', BP: '102/60', RR: '38', T: '38.6', GLU: '330', K: '3.9', pH: '6.95', HCO3: '6', BOHB: '6.8' }; },
+  alarm: ['RR', 'pH'],
+  text: 'RR 38 and shallower. She vomited once 20 minutes ago. GCS 12, follows commands. Venous pH 6.95, pCO2 28. The river is 6.95 deep.',
+  choices: [
+    { t: 'Intubate: etomidate and rocuronium. Ventilator rate 16, tidal volume 450 mL', o: [
+      { p: 50, tone: 'death', mon: { pH: '6.80', HR: 'PEA', BP: '--', RR: '16' }, alarm: ['pH', 'HR'], text: 'On the ventilator her pCO2 climbs to 40. pH 6.80. Pulseless electrical activity.', epitaph: ['HERE LIES', 'MAYA', 'pH 6.80', 'She was breathing', 'better than', 'your ventilator.'] },
+      { p: 50, tone: 'bad', delay: 1, mon: { pH: '6.82', RR: '16', BP: '78/40' }, alarm: ['pH', 'BP'], text: 'pCO2 40, pH 6.82, BP 78/40. She survives on norepinephrine after you raise the rate to 30. A long ICU stay follows.' }] },
+    { t: 'High-flow nasal cannula at 60 L/min. Reassess in 15 minutes', o: [
+      { p: 70, tone: 'good', mon: { RR: '30', pH: '7.12' }, text: 'Her work of breathing eases. By hour 5 the pH is 7.12 as the insulin works.', card: 'NO CONSENSUS: no trials and no guideline. Expert opinion favors avoiding intubation. Experts differ on BiPAP versus high-flow, and on bicarbonate before intubation.' },
+      { p: 20, tone: 'ok', mon: { RR: '30', pH: '7.02' }, text: 'She tires at the 30-minute check. You intubate with a plan: ketamine, rate 30, blood gas at 15 minutes. pH 7.02 on the ventilator.', card: 'NO CONSENSUS: no trials and no guideline. Expert opinion favors avoiding intubation. Experts differ on BiPAP versus high-flow, and on bicarbonate before intubation.' },
+      { p: 10, tone: 'bad', delay: 1, mon: { RR: '36', pH: '6.98' }, text: 'She vomits and aspirates. SpO2 86%. Intubation follows. You lose 1 hour.' }] },
+    { t: 'BiPAP 12/5. Reassess in 15 minutes', o: [
+      { p: 65, tone: 'good', mon: { RR: '30', pH: '7.10' }, text: 'Her work of breathing eases. By hour 5 the pH is 7.10 as the insulin works.', card: 'NO CONSENSUS: no trials and no guideline. Expert opinion favors avoiding intubation. Experts differ on BiPAP versus high-flow, and on bicarbonate before intubation.' },
+      { p: 20, tone: 'bad', delay: 1, mon: { RR: '36', pH: '6.98' }, text: 'She vomits into the mask and aspirates. SpO2 84%. Intubation follows. You lose 1 hour.' },
+      { p: 15, tone: 'ok', mon: { RR: '30', pH: '7.02' }, text: 'She tires at the 30-minute check. You intubate with a plan: ketamine, rate 30, blood gas at 15 minutes. pH 7.02 on the ventilator.' }] },
+    { t: 'Intubate: ketamine alone. Ventilator rate 30, tidal volume 480 mL', o: [
+      { p: 75, tone: 'ok', mon: { RR: '30', pH: '7.00' }, text: 'Uneventful. pH 7.00 on the ventilator. She is now ventilated for a problem the insulin was fixing.' },
+      { p: 15, tone: 'bad', mon: { RR: '30', pH: '6.98', BP: '74/38' }, alarm: ['BP'], text: 'BP 74/38 after induction. Norepinephrine started. pH 6.98.' },
+      { p: 10, tone: 'death', mon: { pH: '6.84', HR: 'PEA', BP: '--' }, alarm: ['pH', 'HR'], text: 'A difficult view and 90 seconds of apnea. pH 6.84. Pulseless electrical activity.', epitaph: ['HERE LIES', 'MAYA', 'pH 6.84', 'Apnea was not', 'her friend.'] }] }
+  ],
+  teach: {
+    ans: 'No single answer. Avoid intubation if she can protect her airway.',
+    b: ['Her breathing is the treatment.',
+      '  Bicarbonate 6, pCO2 18: pH 7.15',
+      '  Bicarbonate 6, pCO2 40: pH 6.80',
+      'Kussmaul breathing can exceed 40 L/min. A ventilator at rate 30 and 1 L delivers 30.',
+      'Intubate for: no airway protection, arrest or imminent arrest, a required procedure.',
+      'If you must:',
+      '  Resuscitate first, pressor ready',
+      '  Keep her breathing, or keep apnea short',
+      '  Rate at least her own, up to 30. Tidal volume 8 mL/kg',
+      '  Target pCO2 = 1.5 x bicarbonate + 8',
+      '  Blood gas within 15 minutes'],
+    src: 'Expert opinion: Mosier 2015; Lentz 2020; Society for Airway Management 2021; EMCrit (Farkas)'
+  }
+};
+
+NODES.n6 = {
+  lm: 5, hour: 4, title: 'GLUCOSE 250 CROSSING',
+  mon: function () { return { HR: '114', BP: '108/64', RR: '30', T: '38.4', GLU: '190', K: '3.9', pH: '7.10', HCO3: '9', BOHB: '5.0' }; },
+  text: "Glucose 190. BOHB 5.0. Bicarbonate 9. Potassium 3.9. Fluids: lactated Ringer's with KCl at 250 mL/h. Insulin 0.1 units/kg/h.",
+  choices: [
+    { t: 'Insulin 0.05 units/kg/h. No dextrose. Recheck glucose in 1 hour', o: [
+      { p: 60, tone: 'bad', lowGlu: 58, mon: { GLU: '58' }, alarm: ['GLU'], text: 'Hour 5: glucose 58. She is sweaty and confused. D50 given.' },
+      { p: 15, tone: 'bad', delay: 1, lowGlu: 34, mon: { GLU: '34' }, alarm: ['GLU'], text: 'Hour 5: glucose 34. Generalized seizure. D50 given. You lose 1 hour.' },
+      { p: 25, tone: 'ok', lowGlu: 96, mon: { GLU: '96' }, text: 'Hour 5: glucose 96. No event. This time.' }] },
+    { t: 'Insulin 0.1 units/kg/h. Add D10 at 150 mL/h', o: [
+      { p: 80, tone: 'good', mon: { GLU: '180', BOHB: '3.6' }, text: 'Glucose holds at 180. BOHB 3.6 by hour 6.', card: 'NO CONSENSUS: the consensus halves the insulin and adds dextrose. Some experts keep the insulin rate and give more dextrose.' },
+      { p: 20, tone: 'good', mon: { GLU: '262', BOHB: '3.6' }, text: 'Glucose drifts up to 262, which is harmless. BOHB 3.6 by hour 6.', card: 'NO CONSENSUS: the consensus halves the insulin and adds dextrose. Some experts keep the insulin rate and give more dextrose.' }] },
+    { t: 'Hold insulin for 1 hour. Add D5 at 150 mL/h', o: [
+      { p: 100, tone: 'bad', delay: 3, mon: { GLU: '240', BOHB: '5.8', HCO3: '8' }, alarm: ['BOHB'], text: 'Hour 6: BOHB 5.8, bicarbonate 8. You have lost the trail. Restarting costs 3 hours.' }] },
+    { t: 'Insulin 0.05 units/kg/h. Add D5 at 150 mL/h', o: [
+      { p: 85, tone: 'good', mon: { GLU: '170', BOHB: '4.0' }, text: 'Glucose holds at 170. BOHB falls steadily to 4.0 by hour 6.' },
+      { p: 15, tone: 'ok', lowGlu: 68, mon: { GLU: '68', BOHB: '4.0' }, text: 'Hour 6: glucose 68. You increase the dextrose. BOHB 4.0.' }] }
+  ],
+  teach: {
+    ans: 'Insulin 0.05 units/kg/h. Add D5 at 150 mL/h',
+    b: ['Insulin is treating the ketones, not the glucose.',
+      'Glucose normalizes in 4 to 8 hours. Ketoacidosis takes longer.',
+      'At glucose under 250:',
+      '  Add D5 or D10',
+      '  Reduce insulin to 0.05 units/kg/h',
+      '  Hold glucose at 150 to 200',
+      'Insulin runs until the ketones clear.'],
+    src: '2024 consensus report (Umpierrez); Yan & Haas, Ann Emerg Med 2026; EMCrit (Farkas)'
+  }
+};
+
+NODES.n7 = {
+  lm: 6, hour: 7, title: "THE GAP WON'T CLOSE",
+  mon: function () { return { HR: '122', BP: '92/54', RR: '30', T: '39.2', GLU: '172', K: '4.0', pH: '7.14', HCO3: '10', BOHB: '4.6' }; },
+  alarm: ['T', 'BP'],
+  text: function () { return 'Three hours later. BOHB 4.6. Bicarbonate 10. Glucose 172. T 39.2, HR 122, BP 92/54. Lactate 3.8. She is holding her right side.' + (S.ua ? ' Ceftriaxone was given at hour 1.' : ''); },
+  choices: function () {
+    var okP = S.ua ? 80 : 60, late = S.ua ? '' : ' Antibiotics start now, six hours late.';
+    return [
+      { t: 'Insulin 0.2 units/kg/h', o: [{ tone: 'bad', delay: 2, mon: { BOHB: '4.1', BP: '84/46' }, alarm: ['BP'], text: 'Hour 9: BOHB 4.1, lactate 5.2, BP 84/46. You lose 2 hours, and she still needs the CT.' }] },
+      { t: 'Crystalloid 1 L bolus. Broaden to piperacillin-tazobactam', o: [{ tone: 'bad', delay: 1, mon: { BP: '98/58' }, text: 'BP 98/58 for an hour, then it falls again. BOHB 4.5. You lose 1 hour.' }] },
+      { t: 'New IV site. New insulin bag and tubing', o: [{ tone: 'ok', delay: 0.33, text: 'The line was fine. BOHB 4.6. You lose 20 minutes.' }] },
+      { t: 'CT abdomen and pelvis', o: [
+        { p: okP, tone: 'good', mon: { T: '37.8', BP: '108/64', BOHB: '2.0' }, text: 'CT: a 7 mm obstructing right ureteral stone with hydronephrosis. Urology places a stent. BOHB 2.0 by hour 10.' + late },
+        { p: 100 - okP, tone: 'ok', delay: 1, mon: { BP: '76/40', BOHB: '3.4' }, alarm: ['BP'], text: 'CT: a 7 mm obstructing right ureteral stone with hydronephrosis. BP 76/40 before the stent. Norepinephrine started. You lose 1 hour.' + late }] }
+    ];
+  },
+  teach: {
+    ans: 'CT abdomen and pelvis',
+    b: ['Ketosis not clearing on correct treatment? Check four things:',
+      '  Enough fluid?',
+      '  Enough insulin?',
+      '  Is the insulin reaching the patient?',
+      '  Is the precipitant still there?',
+      'Infection is the most common precipitant of DKA worldwide.',
+      'An obstructed, infected kidney needs drainage. Antibiotics alone will not clear it.'],
+    src: 'EMCrit (Farkas); Yan & Haas, Ann Emerg Med 2026; 2024 consensus report (Umpierrez)'
+  }
+};
+
+NODES.n8 = {
+  lm: 7, hour: 11, title: 'GAP CLOSURE PASS',
+  mon: function () { return { HR: '92', BP: '112/68', RR: '18', T: '37.4', GLU: '172', K: '4.1', pH: '7.27', HCO3: S.fluid === 'NS' ? '15' : '16', BOHB: '0.4' }; },
+  text: function () {
+    var ns = S.fluid === 'NS';
+    return 'The stent is in. She is afebrile and asking for dinner. BOHB 0.4. Venous pH 7.27. Bicarbonate ' + (ns ? '15' : '16') + '. Chloride ' + (ns ? '117' : '112') + '. Anion gap 9. Glucose 172 on dextrose.';
+  },
+  choices: function () {
+    return [
+      { t: 'Continue insulin until bicarbonate is 18 or higher', o: [
+        { p: 70, tone: 'ok', delay: 8, mon: { HCO3: '17' }, text: 'The drip runs 8 more hours. The bicarbonate is 17 in the morning.' },
+        { p: 30, tone: 'bad', delay: 8, lowGlu: 61, lowK: 3.3, mon: { HCO3: '17', GLU: '61', K: '3.3' }, alarm: ['GLU', 'K'], text: 'The drip runs 8 more hours. At 4 a.m. the glucose is 61 and the potassium 3.3. The bicarbonate is 17 in the morning.' }] },
+      { t: 'Stop insulin now. Lispro sliding scale with meals', o: [
+        { p: 100, tone: 'lost', mon: { GLU: '340', BOHB: '2.1' }, alarm: ['GLU', 'BOHB'], text: 'Three hours later: glucose 340, BOHB 2.1. Maya has DKA. Again.' }] },
+      { t: 'Sodium bicarbonate infusion. Continue insulin', o: [
+        { p: 75, tone: 'ok', delay: 3, mon: { HCO3: '19' }, text: 'Bicarbonate 19 at hour 14.', card: 'NO CONSENSUS: conflicting recommendations. The ketones have cleared but a non-gap acidosis remains. Guidance differs on whether to wait, treat it, or move on.' },
+        { p: 25, tone: 'bad', delay: 3, lowK: 3.2, mon: { HCO3: '19', K: '3.2' }, alarm: ['K'], text: 'Bicarbonate 19 at hour 14. Potassium 3.2.', card: 'NO CONSENSUS: conflicting recommendations. The ketones have cleared but a non-gap acidosis remains. Guidance differs on whether to wait, treat it, or move on.' }] },
+      { t: 'Mealtime lispro and glargine now. Stop insulin in 2 hours', o: [
+        { p: 100, tone: 'good', text: S.glargine ? 'Basal insulin is already on board from last night. She eats, gets her mealtime lispro, and the drip comes off. Trail complete.' : 'She eats. Glargine and lispro go in. Two hours later the drip comes off. Trail complete.', card: 'NO CONSENSUS: conflicting recommendations. The ketones have cleared but a non-gap acidosis remains. Guidance differs on whether to wait, treat it, or move on.' }] }
+    ];
+  },
+  teach: {
+    ans: 'Mealtime lispro and glargine now. Stop insulin in 2 hours',
+    b: ['DKA is resolved when:',
+      '  BOHB is under 0.6, and',
+      '  pH is 7.3 or higher, or bicarbonate is 18 or higher',
+      'BOHB 0.4 with a gap of 9: the ketoacidosis is over.',
+      'A high chloride explains the low bicarbonate. Insulin does not treat chloride.',
+      'Basal insulin before the drip stops. Overlap by 1 to 2 hours.'],
+    src: '2024 consensus report (Umpierrez); ADA Standards of Care 2026; UpToDate (Hirsch); EMCrit (Farkas)'
+  }
+};
+
+NODES.vote = {
+  lm: 8, hour: 13, title: 'ICU VALLEY',
+  mon: function () { return { HR: '88', BP: '114/70', RR: '16', T: '37.2', GLU: '164', K: '4.2', pH: '7.31', HCO3: '18', BOHB: '0.3' }; },
+  text: 'Four more wagons are waiting. All four patients are alert. Which one can be treated without an insulin drip or an ICU bed?',
+  choices: [
+    { t: 'Age 34, pH 7.18, bicarbonate 12, 22 weeks pregnant', o: [{ tone: 'bad', text: 'Pregnancy is excluded from the subcutaneous protocols. She needs a drip and obstetrics.' }] },
+    { t: 'Age 45, pH 7.28, bicarbonate 17, glucose 210, takes empagliflozin', o: [{ tone: 'bad', text: 'The mildest numbers, and the wrong wagon. SGLT2 inhibitor DKA is excluded. It recurs for days.' }] },
+    { t: 'Age 19, pH 7.26, bicarbonate 16, glucose 380, vomiting has stopped', o: [{ tone: 'good', text: 'Mild, uncomplicated DKA. Subcutaneous rapid-acting insulin every 1 to 2 hours, no drip, no ICU.' }] },
+    { t: 'Age 62, pH 7.22, bicarbonate 13, on hemodialysis', o: [{ tone: 'bad', text: 'Kidney failure is excluded. Insulin lingers, and standard fluids will hurt her.' }] }
+  ],
+  teach: {
+    ans: 'Age 19, pH 7.26, bicarbonate 16, vomiting has stopped',
+    b: ['Mild or moderate, uncomplicated DKA: subcutaneous rapid-acting insulin every 1 to 2 hours. No drip, no ICU.',
+      'Not for: pregnancy, kidney failure, heart failure, SGLT2 inhibitor DKA, severe DKA.',
+      'ICU for: severe DKA, altered mental status, a serious precipitant.',
+      'Mild DKA that has resolved, on subcutaneous insulin, with follow-up: can go home from the ED.',
+      'One in three patients has another episode, most within 2 weeks.'],
+    src: '2024 consensus report (Umpierrez); ADA Standards of Care 2026; Yan & Haas, Ann Emerg Med 2026; EMCrit (Farkas)'
+  }
+};
+
+NODES.walt = {
+  night: 'Community ED, 3 a.m.', hour: 0.5, title: 'SIDE TRAIL: THE GLUCOSE IS 178', noDelay: true,
+  mon: function () { return { HR: '112', BP: '118/70', RR: '24', T: '37.0', GLU: '178', K: '3.6', pH: '7.36', HCO3: '17' }; },
+  intro: ['Walt, 58. Type 2 diabetes on metformin and empagliflozin. 85 kg.',
+    'Three days of vomiting after starting a low-carbohydrate diet.',
+    'Triage note: "Nausea and vomiting. Glucose fine."',
+    'HR 112, BP 118/70, RR 24, afebrile, SpO2 98%.'],
+  text: 'Na 136, K 3.6, Cl 93, HCO3 17, anion gap 26, glucose 178, creatinine 1.3. Venous pH 7.36, pCO2 31. Lactate 1.9. Ethanol negative. What is the diagnosis?',
+  choices: [
+    { t: 'Diabetic ketoacidosis', o: [{ tone: 'good', mon: { BOHB: '5.8' }, text: 'You send a BOHB. It returns at 5.8.' }] },
+    { t: 'Viral gastroenteritis with dehydration', o: [
+      { p: 80, tone: 'bad', mon: { pH: '7.04', HCO3: '7', BOHB: '8.1' }, alarm: ['pH'], text: 'Discharged with ondansetron. He returns in 16 hours with a pH of 7.04 and goes to the ICU.' },
+      { p: 20, tone: 'death', mon: { pH: '6.88', HR: '--', BP: '--' }, alarm: ['pH'], text: 'Discharged with ondansetron. His wife finds him unresponsive the next afternoon.', epitaph: ['HERE LIES', 'WALT', 'His glucose', 'was fine.', 'So was his pH.'] }] },
+    { t: 'Starvation ketosis', o: [{ tone: 'bad', mon: { BOHB: '5.2' }, text: 'Dextrose and fluids, no insulin. Hour 4: BOHB 5.2. You lose 4 hours.' }] },
+    { t: 'Metformin-associated lactic acidosis', o: [{ tone: 'bad', text: 'The lactate is 1.9. Nephrology is unimpressed. You lose 1 hour.' }] }
+  ],
+  teach: {
+    ans: 'Diabetic ketoacidosis',
+    b: ['Known diabetes + BOHB 3 or higher + bicarbonate under 18 = DKA, at any glucose.',
+      'A gap of 26 should have dropped his bicarbonate to about 10. Vomiting added a metabolic alkalosis.',
+      'Board point: the exam may not give you the anion gap. Calculate it. 136 - 93 - 17 = 26.',
+      'Treat it:',
+      '  Same insulin, 0.1 units/kg/h',
+      '  Dextrose from the start',
+      '  Stop the SGLT2 inhibitor'],
+    src: '2024 consensus report (Umpierrez); Yan & Haas, Ann Emerg Med 2026; EMCrit (Farkas)'
+  }
+};
+
+NODES.ruth = {
+  night: 'Next wagon', hour: 0.25, title: 'BONUS: NO RIVERS TO CROSS', noDelay: true,
+  mon: function () { return { HR: '104', BP: '168/94', RR: '26', T: '36.9', GLU: '720', K: '5.9', pH: '7.20', HCO3: '12', BOHB: '5.1' }; },
+  text: 'Ruth, 61, anuric on hemodialysis, missed Monday. Glucose 720, potassium 5.9, BOHB 5.1, bicarbonate 12. Crackles at both bases. SpO2 91%.',
+  choices: [
+    { t: "Lactated Ringer's 1 L bolus. Insulin 0.1 units/kg/h", o: [{ tone: 'bad', mon: { RR: '36' }, alarm: ['RR'], text: 'SpO2 82%. Pink frothy sputum. She has nowhere to put that liter.' }] },
+    { t: 'Insulin 0.05 units/kg/h. No fluid bolus', o: [{ tone: 'good', mon: { GLU: '480', K: '4.8', RR: '20' }, text: 'Hour 3: glucose 480, potassium 4.8, SpO2 96%. The crackles are clearing.' }] },
+    { t: 'Emergent hemodialysis. Hold insulin until after', o: [{ tone: 'bad', mon: { BOHB: '5.9' }, text: 'The dialysis nurse is 90 minutes out. BOHB 5.9 and rising while you wait.' }] },
+    { t: 'Sodium bicarbonate infusion. Insulin 0.1 units/kg/h', o: [{ tone: 'bad', lowGlu: 52, mon: { GLU: '52', RR: '34' }, alarm: ['GLU', 'RR'], text: 'More sodium and volume worsen her edema. At hour 5 her glucose is 52, because insulin lingers without kidneys.' }] }
+  ],
+  teach: {
+    ans: 'Insulin 0.05 units/kg/h. No fluid bolus',
+    b: ['No urine means no osmotic diuresis. She is not volume or potassium depleted.',
+      'Insulin alone can clear the pulmonary edema.',
+      'Start insulin lower. It clears slowly in kidney failure.',
+      'Her anion gap never normalizes. Follow BOHB.'],
+    src: 'Expert opinion: EMCrit (Farkas). 2024 consensus report (Umpierrez)'
+  }
+};
+
+var TAKEHOME = ['Fluids first, then potassium, then insulin.',
+  'Potassium under 3.5: no insulin yet.',
+  'No bolus. 0.1 units/kg/h.',
+  'Glucose under 250: add dextrose. Insulin keeps running.',
+  'Her breathing is the treatment.',
+  'Ketosis stalled: go back to the precipitant.',
+  'Done means BOHB under 0.6. Then work out what acidosis is left.',
+  'Basal insulin before the drip comes off.',
+  'A normal glucose and a normal pH do not rule out DKA.'];
+
+var REFS = ['Umpierrez GE, et al. Hyperglycemic crises in adults with diabetes: a consensus report. Diabetes Care. 2024;47:1257-1275.',
+  'American Diabetes Association. Diabetes care in the hospital: Standards of Care in Diabetes-2026. Diabetes Care. 2026;49(Suppl 1):S339-S355.',
+  'Yan JW, Haas NL. Managing diabetic ketoacidosis. Ann Emerg Med. 2026;88:614-620.',
+  'Farkas J. Diabetic ketoacidosis. Internet Book of Critical Care, EMCrit. Updated Sept 30, 2025.',
+  'Hirsch IB, Emmett M. Diabetic ketoacidosis in adults: treatment. UpToDate. Updated Feb 2026.',
+  'Nahn J. Diabetic ketoacidosis. CorePendium, EM:RAP. Updated Dec 2025.',
+  'Mosier JM, et al. The physiologically difficult airway. West J Emerg Med. 2015;16:1109-1117.',
+  'Lentz S, et al. High-risk airway management in the ED, part I. J Emerg Med. 2020;59:84-95.',
+  'Kornas RL, et al. Physiologically difficult airway: Society for Airway Management. Anesth Analg. 2021;132:395-405.',
+  'Ammar A, et al. Closing the gap: DKA nomograms. Ann Pharmacother. 2026.'];
+
+/* ---------- flow ---------- */
+var STEPS = ['title', 'patient', 'store', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'score', 'vote', 'walt', 'takehome', 'refs', 'ruth'];
+var stepIdx = 0, snapshots = {};
+
+function go(i) {
+  stepIdx = Math.max(0, Math.min(STEPS.length - 1, i));
+  var id = STEPS[stepIdx];
+  typing = null; keys = {};
+  if (id === 'title') return titleScreen();
+  if (id === 'patient') return patientScreen();
+  if (id === 'store') return storeScreen();
+  if (id === 'score') return scoreScreen();
+  if (id === 'takehome') return takehomeScreen();
+  if (id === 'refs') return refsScreen();
+  runNode(id);
+}
+function next() {
+  var from = NODES[STEPS[stepIdx]], to = NODES[STEPS[stepIdx + 1]];
+  var cur = STEPS[stepIdx];
+  var a = cur === 'store' ? 0 : (cur === 'score' ? 7 : (from && from.lm !== undefined ? from.lm : null));
+  var b = to && to.lm !== undefined ? to.lm : null;
+  if (STEPS[stepIdx] === 'ruth') return go(STEPS.indexOf('takehome'));
+  if (STEPS[stepIdx] === 'refs') return go(0);
+  if (a !== null && b !== null && b > a) {
+    layout(false); sceneMode = 'trail'; main.innerHTML = ''; foot('', '');
+    travel(a, b, function () { go(stepIdx + 1); });
+  } else go(stepIdx + 1);
+}
+
+function titleScreen() {
+  layout(true); bar('', ''); setMon({}); monVals = {};
+  S = { ua: false, hcg: false, fluid: 'LR', glargine: false, delay: 0, lowK: 3.4, lowGlu: 170, picks: [] };
+  META = { rewinds: 0, tombs: 0 };
+  main.innerHTML = '<div class="title">THE DKA<br>TRAIL</div>' +
+    '<p class="center y">An emergency medicine adventure</p><p>&nbsp;</p>' +
+    '<p class="center">You may:</p>' +
+    '<p style="padding-left:300px">1. Travel the trail<br>2. Take the side trail<br>3. Take the bonus trail<br>4. Read advice from the trail</p>' +
+    '<p class="center">What is your choice? <span class="blink">_</span></p>' +
+    '<p class="center dim" style="font-size:21px;margin-top:22px">Numbers follow the 2024 consensus. Local order sets vary.<br>The physiology in this game is a teaching model, not a simulator.</p>';
+  foot('', '');
+  keys = { digit: function (n) { sfx.pick(); if (n === 1) go(1); if (n === 2) go(STEPS.indexOf('walt')); if (n === 3) go(STEPS.indexOf('ruth')); if (n === 4) go(STEPS.indexOf('takehome')); }, space: function () { sfx.pick(); go(1); } };
+}
+
+function patientScreen() {
+  layout(false); sceneMode = 'trail'; cam = 0; sceneLabel = LANDMARKS[0]; drawScene(false);
+  bar('TRIAGE LANDING', hourLabel(0)); setMon(BASE);
+  main.innerHTML = '<p class="g">You are the emergency physician. Your patient must make it 12 hours to the ICU.</p><p id="tx"></p>';
+  typeText($('tx'), 'Maya, 24, is brought in by her roommate. Type 1 diabetes. She is lethargic, answers slowly, and gives little history. Roommate: "She\'s been throwing up for two days." HR 128, BP 96/58, RR 32 and deep, T 38.6, SpO2 99%, GCS 14. Fingerstick glucose 486.', function () {
+    foot('Press SPACE to continue', '');
+  });
+  keys = { space: function () { next(); } };
+}
+
+function storeScreen() {
+  layout(true); bar("MATT'S GENERAL LAB", hourLabel(0)); setMon(BASE);
+  var picked = [], asked = [];
+  function render() {
+    var h = '<p class="y">Before you set off, you may ask anything, and you may order tests. You only have 6 slots, so pick the highest yield.</p><div class="shelf">';
+    SHELF.forEach(function (t, i) { h += '<div class="item' + (picked.indexOf(t) >= 0 ? ' on' : '') + '" data-i="' + i + '">' + esc(t) + '</div>'; });
+    h += '</div><p class="g">Slots used: ' + picked.length + ' of 6</p>';
+    asked.forEach(function (a) { h += '<p class="asked">' + esc(a[0]) + ': ' + esc(a[1]) + '</p>'; });
+    main.innerHTML = h;
+    foot(picked.length ? 'Press ENTER to send the tests' : 'Type your questions and tests in the chat', '');
+  }
+  main.onclick = function (e) {
+    var el = e.target.closest ? e.target.closest('.item') : null; if (!el) return;
+    var t = SHELF[+el.getAttribute('data-i')], at = picked.indexOf(t);
+    if (at >= 0) picked.splice(at, 1); else if (picked.length < 6) picked.push(t); else { sfx.bad(); return; }
+    sfx.pick(); render();
+  };
+  keys = {
+    code: function (c) {
+      if (HISTORY[c] && asked.filter(function (a) { return a[0] === HISTORY[c][0]; }).length === 0) { asked.push(HISTORY[c]); sfx.pick(); render(); }
+    },
+    enter: function () {
+      if (!picked.length) return;
+      main.onclick = null;
+      S.picks = picked.slice(); S.ua = picked.indexOf('Urinalysis') >= 0; S.hcg = picked.indexOf('Urine hCG') >= 0;
+      storeTeach();
+    }
+  };
+  render();
+}
+function storeTeach() {
+  var h = '<div class="teach"><h2>WHAT THE TRAIL TEACHES: FIRST ORDERS</h2><p class="ans">The six highest-yield tests in this case:';
+  h += KEY_TESTS.map(function (t) { return (S.picks.indexOf(t) >= 0 ? '<span class="g">' : '<span class="r">') + esc(t) + '</span>'; }).join(', ') + '</p>';
+  ['DKA is three things together:', '  Glucose 200 or higher, or known diabetes', '  BOHB 3 mmol/L or higher', '  pH under 7.3, or bicarbonate under 18',
+    'A venous gas is enough. Venous pH runs about 0.03 below arterial.', 'Fever is not part of DKA. A white count of 19,000 can be.'].forEach(function (b) {
+    h += '<p class="b' + (b.indexOf('  ') === 0 ? ' sub' : '') + '">' + (b.indexOf('  ') === 0 ? '- ' : '* ') + esc(b.trim()) + '</p>';
+  });
+  h += '<p class="src">2024 consensus report (Umpierrez); ADA Standards of Care 2026; UpToDate (Hirsch); CorePendium (Nahn); EMCrit (Farkas)</p></div>';
+  main.innerHTML = h; foot('Press SPACE to continue', 'R: back to the store');
+  keys = { space: function () { next(); }, r: function () { META.rewinds++; go(stepIdx); } };
+}
+
+function labsPage(done) {
+  layout(true);
+  var rows = [['Sodium', '129'], ['Potassium', '3.4'], ['Chloride', '94'], ['Bicarbonate', '6'], ['Anion gap', '29'], ['BUN / creatinine', '28 / 1.4'], ['Glucose', '486'], ['Magnesium', '1.6'],
+    ['Venous pH / pCO2', '7.15 / 18'], ['BOHB', '7.2 mmol/L'], ['Lactate', '2.6'], ['WBC', '19,000'], ['ECG', 'Sinus tachycardia, otherwise normal']];
+  if (S.ua) rows.push(['Urinalysis', 'Nitrite positive, WBC over 50, ketones 3+']);
+  if (S.hcg) rows.push(['Urine hCG', 'Negative']);
+  var h = '<p class="y">The results are back.</p><table class="labs">';
+  rows.forEach(function (r) { h += '<tr><td class="k">' + esc(r[0]) + '</td><td class="v">' + esc(r[1]) + '</td></tr>'; });
+  h += '</table>';
+  if (S.ua) h += '<p class="c" style="margin-top:6px">Ceftriaxone is started for pyelonephritis.</p>';
+  main.innerHTML = h; foot('Press SPACE to continue', '');
+  keys = { space: done };
+}
+
+function runNode(id, skipIntro) {
+  var N = NODES[id];
+  if (!skipIntro) snapshots[id] = clone(S); else S = clone(snapshots[id]);
+  if (N.night) { sceneMode = 'night'; sceneLabel = N.night; }
+  else { sceneMode = 'trail'; cam = N.lm * GAP; sceneLabel = LANDMARKS[N.lm]; }
+  bar(N.title, N.noDelay ? 'HOUR 0:' + (N.hour === 0.5 ? '30' : '15') : hourLabel(N.hour));
+  setMon(N.mon(), N.alarm);
+  if (N.labs && !skipIntro) return labsPage(function () { decision(id); });
+  if (N.intro && !skipIntro) {
+    layout(false); drawScene(false);
+    main.innerHTML = N.intro.map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('');
+    foot('Press SPACE to continue', '');
+    keys = { space: function () { decision(id); } };
+    return;
+  }
+  decision(id);
+}
+
+function decision(id) {
+  var N = NODES[id];
+  layout(false); drawScene(false);
+  var text = typeof N.text === 'function' ? N.text() : N.text;
+  var choices = typeof N.choices === 'function' ? N.choices() : N.choices;
+  main.innerHTML = '<p id="tx"></p><div id="ch"></div>';
+  foot('', '');
+  typeText($('tx'), text, function () {
+    var h = '';
+    choices.forEach(function (c, i) { h += '<p class="choice" id="c' + i + '">' + (i + 1) + '. ' + esc(c.t) + '</p>'; });
+    $('ch').innerHTML = h;
+    foot('What is your choice? <span class="blink">_</span>', '');
+    keys = { digit: function (n, mod) { if (n >= 1 && n <= choices.length) choose(id, choices, n - 1, mod); } };
+  });
+  keys = {};
+}
+
+var RANK = { good: 0, ok: 1, bad: 2, lost: 3, death: 4 };
+function choose(id, choices, ci, mod) {
+  sfx.pick(); keys = {};
+  choices.forEach(function (c, i) { $('c' + i).className = 'choice ' + (i === ci ? 'picked' : 'faded'); });
+  var outs = choices[ci].o, pick = 0, rollNum = null;
+  if (outs.length > 1) {
+    if (mod === 'good' || mod === 'bad') {
+      outs.forEach(function (o, i) { if (mod === 'good' ? RANK[o.tone] < RANK[outs[pick].tone] : RANK[o.tone] > RANK[outs[pick].tone]) pick = i; });
+      var lo = 0; for (var k = 0; k < pick; k++) lo += outs[k].p;
+      rollNum = lo + 1 + Math.floor(Math.random() * outs[pick].p);
+    } else {
+      rollNum = 1 + Math.floor(Math.random() * 100);
+      var acc = 0; for (var j = 0; j < outs.length; j++) { acc += outs[j].p; if (rollNum <= acc) { pick = j; break; } }
+    }
+    setTimeout(function () { rollDice(rollNum, function () { outcome(id, choices, ci, pick, rollNum); }); }, 450);
+  } else setTimeout(function () { outcome(id, choices, ci, 0, null); }, 450);
+}
+function rollDice(final, done) {
+  layout(false);
+  main.innerHTML = '<p class="center y">Rolling the dice...</p><div class="dice" id="die">--</div>';
+  foot('', '');
+  var n = 0, t = setInterval(function () {
+    n++; $('die').textContent = 1 + Math.floor(Math.random() * 100); sfx.roll();
+    if (n > 16) { clearInterval(t); $('die').textContent = final; setTimeout(done, 650); }
+  }, 70);
+}
+
+function outcome(id, choices, ci, oi, rollNum) {
+  var N = NODES[id], c = choices[ci], o = c.o[oi];
+  if (o.delay && !N.noDelay) S.delay += o.delay;
+  if (o.lowK !== undefined) S.lowK = Math.min(S.lowK, o.lowK);
+  if (o.lowGlu !== undefined) S.lowGlu = Math.min(S.lowGlu, o.lowGlu);
+  if (o.set) for (var k in o.set) S[k] = o.set[k];
+  if (o.mon) patchMon(o.mon, o.alarm);
+  if (o.tone === 'death') { META.tombs++; sfx.dead(); return tombstone(id, o); }
+  if (o.tone === 'good') sfx.good(); else if (o.tone !== 'ok') sfx.bad();
+  layout(false); drawScene(false);
+  var col = o.tone === 'good' ? 'g' : (o.tone === 'ok' ? 'y' : 'r');
+  var h = '<p class="dim">You chose: ' + esc(c.t) + '</p><p class="' + col + '">' + esc(o.text) + '</p>';
+  if (o.card) h += '<div class="card">' + esc(o.card) + '</div>';
+  if (c.o.length > 1) h += oddsHtml(c.o, oi, rollNum);
+  main.innerHTML = h;
+  var must = o.tone === 'lost';
+  foot(must ? 'Press R to go back and try again' : 'Press SPACE to continue', must ? '' : 'R: rewind');
+  keys = { r: function () { rewind(id); } };
+  if (!must) keys.space = function () { if (N.nurse) nursePrompt(id); else teach(id); };
+}
+function oddsHtml(outs, oi, rollNum) {
+  var h = '<div class="odds">Rolled ' + rollNum + '. Odds for this choice (illustrative):<br>', lo = 1;
+  var names = { good: 'goes well', ok: 'minor trouble', bad: 'complication', lost: 'setback', death: 'death' };
+  outs.forEach(function (o, i) {
+    var hi = lo + o.p - 1;
+    h += '<span class="' + (i === oi ? 'hit' : '') + '">' + (i === oi ? '&gt; ' : '&nbsp; ') + lo + '-' + hi + ': ' + names[o.tone] + ' (' + o.p + '%)</span><br>';
+    lo = hi + 1;
+  });
+  return h + '</div>';
+}
+function tombstone(id, o) {
+  layout(true);
+  main.innerHTML = '<p class="r center">' + esc(o.text) + '</p><div class="stone-wrap"><div class="stone">' + o.epitaph.map(esc).join('<br>') + '</div></div><div class="grass"></div><div class="dirt"></div>' +
+    '<p class="center y">Write a better epitaph in the chat.</p>';
+  foot('Press R to rewind', '');
+  keys = { r: function () { rewind(id); } };
+}
+function rewind(id) { META.rewinds++; sfx.pick(); runNode(id, true); }
+
+function nursePrompt(id) {
+  layout(false); drawScene(false);
+  main.innerHTML = '<p class="c">The nurse turns back at the door.</p><p id="tx"></p>';
+  typeText($('tx'), '"Doctor, she takes glargine 20 units at night. Should I give her home dose tonight while the drip runs?"', function () {
+    foot('Y or N? <span class="blink">_</span>', '');
+    keys = { code: function (c) {
+      if (c !== 'KeyY' && c !== 'KeyN') return;
+      S.glargine = c === 'KeyY'; sfx.pick();
+      main.innerHTML += '<p class="' + (S.glargine ? 'g' : 'y') + '">' + (S.glargine ? 'Glargine 20 units is given at 2100. The drip keeps running.' : 'The glargine is held. The drip keeps running.') + '</p>';
+      foot('Press SPACE to continue', '');
+      keys = { space: function () { teach(id); } };
+    } };
+  });
+  keys = {};
+}
+
+function teach(id) {
+  var N = NODES[id], T = N.teach;
+  layout(true);
+  var h = '<div class="teach"><h2>WHAT THE TRAIL TEACHES: ' + esc(N.title) + '</h2><p class="ans">Trail guide says: ' + esc(T.ans) + '</p>';
+  T.b.forEach(function (b) {
+    var sub = b.indexOf('  ') === 0;
+    h += '<p class="b' + (sub ? ' sub' : '') + '">' + (sub ? '- ' : '* ') + esc(b.trim()) + '</p>';
+  });
+  h += '<p class="src">' + esc(T.src) + '</p></div>';
+  main.innerHTML = h; foot('Press SPACE to continue', 'R: rewind');
+  keys = { space: function () { next(); }, r: function () { rewind(id); } };
+}
+
+function scoreScreen() {
+  layout(false); sceneMode = 'trail'; cam = 7 * GAP; sceneLabel = 'Gap Closure Pass'; drawScene(false);
+  bar('TRAIL COMPLETE', hourLabel(11));
+  var t = 11 + S.delay, hh = Math.floor(t), mm = Math.round((t - hh) * 60);
+  var rating = (META.tombs === 0 && S.delay <= 1 && S.lowK >= 3.3 && S.lowGlu >= 70) ? 'Trail guide' : (META.tombs <= 1 && S.delay <= 4 ? 'Seasoned traveler' : 'Greenhorn');
+  var h = '<p class="y">Maya has reached Gap Closure Pass.</p><table class="score">' +
+    '<tr><td class="g">DKA resolved at</td><td>hour ' + hh + ':' + (mm < 10 ? '0' : '') + mm + '</td></tr>' +
+    '<tr><td class="g">Hours lost to detours</td><td>' + (Math.round(S.delay * 10) / 10) + '</td></tr>' +
+    '<tr><td class="g">Lowest potassium</td><td>' + S.lowK.toFixed(1) + '</td></tr>' +
+    '<tr><td class="g">Lowest glucose</td><td>' + S.lowGlu + '</td></tr>' +
+    '<tr><td class="g">Rewinds</td><td>' + META.rewinds + '</td></tr>' +
+    '<tr><td class="g">Tombstones</td><td>' + META.tombs + '</td></tr>' +
+    '<tr><td class="g">Urinalysis at triage</td><td>' + (S.ua ? 'sent' : '<span class="r">never sent</span>') + '</td></tr>' +
+    '<tr><td class="g">Pregnancy test</td><td>' + (S.hcg ? 'sent' : '<span class="r">never sent</span>') + '</td></tr>' +
+    '<tr><td class="g">Home glargine overnight</td><td>' + (S.glargine ? 'given' : 'held') + '</td></tr></table>' +
+    '<p class="y" style="margin-top:8px">Your rank: ' + rating + '</p>';
+  main.innerHTML = h; foot('Press SPACE to continue', '');
+  keys = { space: function () { next(); } };
+}
+
+function takehomeScreen() {
+  layout(true); bar('ADVICE FROM THE TRAIL', ''); setMon({}); monVals = {};
+  var h = '<div class="teach"><h2>ADVICE FROM THE TRAIL</h2>';
+  TAKEHOME.forEach(function (t, i) { h += '<p class="b" style="font-size:28px;margin-bottom:9px">' + (i + 1) + '. ' + esc(t) + '</p>'; });
+  h += '</div>';
+  main.innerHTML = h; foot('Press SPACE for references', 'Questions?');
+  keys = { space: function () { go(STEPS.indexOf('refs')); } };
+}
+function refsScreen() {
+  layout(true); bar('REFERENCES', '');
+  var h = '<div class="teach"><h2>REFERENCES</h2>';
+  REFS.forEach(function (t) { h += '<p class="b" style="font-size:21px;margin-bottom:5px">* ' + esc(t) + '</p>'; });
+  h += '</div>';
+  main.innerHTML = h; foot('Press SPACE for the title screen', '');
+  keys = { space: function () { go(0); } };
+}
+
+/* ---------- keyboard ---------- */
+window.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey) return;
+  var c = e.code;
+  if (c === 'Space' || c === 'Enter' || c.indexOf('Digit') === 0 || c === 'BracketLeft' || c === 'BracketRight') e.preventDefault();
+  if (c === 'KeyM' && !keys.code) { muted = !muted; return; }
+  if (c === 'BracketRight') { main.onclick = null; return go(stepIdx + 1); }
+  if (c === 'BracketLeft') { main.onclick = null; return go(stepIdx - 1); }
+  if (c === 'Space' || c === 'Enter') {
+    if (typing) return typing();
+    if (c === 'Enter' && keys.enter) return keys.enter();
+    if (keys.space) return keys.space();
+    return;
+  }
+  var m = /^(Digit|Numpad)([1-9])$/.exec(c);
+  if (m && keys.digit) return keys.digit(+m[2], e.shiftKey ? 'good' : (e.altKey ? 'bad' : null));
+  if (c === 'KeyR' && keys.r) return keys.r();
+  if (keys.code) keys.code(c);
+});
+
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { go(0); }); else go(0);
+go(0);
+})();
+</script>
+</body>
+</html>
