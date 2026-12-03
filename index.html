@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
 <title>The DKA Trail</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; position: fixed; }
   #stage {
     position: absolute; left: 50%; top: 50%; width: 960px; height: 720px;
     background: #000; color: #f2f2f2; font-family: 'VT323', 'Courier New', monospace;
@@ -55,6 +56,20 @@
   .stone-wrap { display: flex; gap: 30px; align-items: flex-end; justify-content: center; margin-top: 12px; }
   .stone { width: 300px; background: #aaaaaa; color: #000; text-align: center; border-radius: 120px 120px 0 0; padding: 46px 18px 26px; box-shadow: 14px 0 0 #555 inset; font-size: 28px; }
   .grass { height: 16px; background: #00aa00; margin: 0 -22px; } .dirt { height: 26px; background: #aa5500; margin: 0 -22px 10px; }
+  /* touch controls: only exist after a touch, never on a keyboard-driven screen */
+  body.touch { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  body.touch [data-d], body.touch [data-c] { cursor: pointer; }
+  .chip { border: 1px solid #55ffff; padding: 0 6px; margin-right: 6px; white-space: nowrap; }
+  #pad { position: fixed; right: 0; top: 0; bottom: 0; width: 92px; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 6px; box-sizing: border-box; }
+  #pad button { font-family: 'VT323', 'Courier New', monospace; font-size: 20px; line-height: 1; background: #000; color: #55ff55; border: 2px solid #55ff55; border-radius: 0; padding: 9px 2px; margin: 0; touch-action: manipulation; }
+  #pad button.hot { background: #ffff55; border-color: #ffff55; color: #000; }
+  #pad button:active { background: #55ff55; color: #000; }
+  #turn { display: none; position: fixed; left: 0; right: 0; top: 8px; text-align: center; color: #aaaaaa; font: 16px 'VT323', 'Courier New', monospace; }
+  @media (orientation: portrait) {
+    #pad { top: auto; left: 0; width: auto; height: 60px; flex-direction: row; }
+    #pad button { flex: 1; padding: 0; }
+    #turn { display: block; }
+  }
   .dice { font-size: 120px; text-align: center; color: #ffff55; line-height: 1; margin-top: 30px; }
   .score td { padding: 0 24px 2px 0; }
 </style>
@@ -74,8 +89,13 @@
 /* ---------- helpers ---------- */
 var $ = function (id) { return document.getElementById(id); };
 var stage = $('stage'), main = $('main'), sceneEl = $('scene'), ctx = sceneEl.getContext('2d');
+var touch = false;
 function fit() {
-  var s = Math.min(window.innerWidth / 960, window.innerHeight / 720);
+  var de = document.documentElement, vw = de.clientWidth || window.innerWidth, vh = de.clientHeight || window.innerHeight;
+  var land = vw >= vh;
+  var w = vw - (touch && land ? 92 : 0), h = vh - (touch && !land ? 60 : 0);
+  var s = Math.min(w / 960, h / 720);
+  stage.style.left = (w / 2) + 'px'; stage.style.top = (h / 2) + 'px';
   stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
 }
 window.addEventListener('resize', fit); fit();
@@ -195,7 +215,15 @@ function travel(from, to, done) {
 
 /* ---------- screen plumbing ---------- */
 function layout(tall) { sceneEl.style.display = tall ? 'none' : 'block'; main.className = tall ? 'tall' : ''; }
-function foot(l, r) { $('foot-l').innerHTML = l || ''; $('foot-r').innerHTML = r || ''; }
+function foot(l, r) {
+  l = l || ''; r = r || '';
+  if (touch) {
+    l = l.replace('Press ENTER to send the tests', 'Tap SEND when ready').replace('Type your questions and tests in the chat', 'Tap tests to order. Tap a question to ask.')
+      .replace(/Press SPACE/g, 'Tap').replace('Y or N?', 'YES or NO?');
+    r = r.replace(/^R: /, 'REWIND: ');
+  }
+  $('foot-l').innerHTML = l; $('foot-r').innerHTML = r;
+}
 function bar(l, r) { $('bar-l').textContent = l; $('bar-r').textContent = r; }
 function hourLabel(h) {
   var hh = Math.floor(h), mm = Math.round((h - hh) * 60), d = Math.round(S.delay * 10) / 10;
@@ -561,11 +589,11 @@ function titleScreen() {
   main.innerHTML = '<div class="title">THE DKA<br>TRAIL</div>' +
     '<p class="center y">An emergency medicine adventure</p><p>&nbsp;</p>' +
     '<p class="center">You may:</p>' +
-    '<p style="padding-left:300px">1. Travel the trail<br>2. Take the side trail<br>3. Take the bonus trail<br>4. Read advice from the trail</p>' +
+    '<p style="padding-left:300px"><span data-d="1">1. Travel the trail</span><br><span data-d="2">2. Take the side trail</span><br><span data-d="3">3. Take the bonus trail</span><br><span data-d="4">4. Read advice from the trail</span></p>' +
     '<p class="center">What is your choice? <span class="blink">_</span></p>' +
     '<p class="center dim" style="font-size:21px;margin-top:22px">Numbers follow the 2024 consensus. Local order sets vary.<br>The physiology in this game is a teaching model, not a simulator.</p>';
   foot('', '');
-  keys = { digit: function (n) { sfx.pick(); if (n === 1) go(1); if (n === 2) go(STEPS.indexOf('walt')); if (n === 3) go(STEPS.indexOf('ruth')); if (n === 4) go(STEPS.indexOf('takehome')); }, space: function () { sfx.pick(); go(1); } };
+  keys = { digit: function (n) { sfx.pick(); if (n === 1) go(1); if (n === 2) go(STEPS.indexOf('walt')); if (n === 3) go(STEPS.indexOf('ruth')); if (n === 4) go(STEPS.indexOf('takehome')); }, space: function () { sfx.pick(); go(1); }, touch: DIGITS(4) };
 }
 
 function patientScreen() {
@@ -585,6 +613,10 @@ function storeScreen() {
     var h = '<p class="y">Before you set off, you may ask anything, and you may order tests. You only have 6 slots, so pick the highest yield.</p><div class="shelf">';
     SHELF.forEach(function (t, i) { h += '<div class="item' + (picked.indexOf(t) >= 0 ? ' on' : '') + '" data-i="' + i + '">' + esc(t) + '</div>'; });
     h += '</div><p class="g">Slots used: ' + picked.length + ' of 6</p>';
+    if (touch) {
+      var open = Object.keys(HISTORY).filter(function (k) { return asked.indexOf(HISTORY[k]) < 0; });
+      if (open.length) h += '<p class="asked">ASK: ' + open.map(function (k) { return '<span class="chip" data-c="' + k + '">' + esc(HISTORY[k][0]) + '</span>'; }).join(' ') + '</p>';
+    }
     asked.forEach(function (a) { h += '<p class="asked">' + esc(a[0]) + ': ' + esc(a[1]) + '</p>'; });
     main.innerHTML = h;
     foot(picked.length ? 'Press ENTER to send the tests' : 'Type your questions and tests in the chat', '');
@@ -596,6 +628,7 @@ function storeScreen() {
     sfx.pick(); render();
   };
   keys = {
+    touch: [['SEND', 'Enter', 1]],
     code: function (c) {
       if (HISTORY[c] && asked.filter(function (a) { return a[0] === HISTORY[c][0]; }).length === 0) { asked.push(HISTORY[c]); sfx.pick(); render(); }
     },
@@ -661,10 +694,10 @@ function decision(id) {
   foot('', '');
   typeText($('tx'), text, function () {
     var h = '';
-    choices.forEach(function (c, i) { h += '<p class="choice" id="c' + i + '">' + (i + 1) + '. ' + esc(c.t) + '</p>'; });
+    choices.forEach(function (c, i) { h += '<p class="choice" id="c' + i + '" data-d="' + (i + 1) + '">' + (i + 1) + '. ' + esc(c.t) + '</p>'; });
     $('ch').innerHTML = h;
     foot('What is your choice? <span class="blink">_</span>', '');
-    keys = { digit: function (n, mod) { if (n >= 1 && n <= choices.length) choose(id, choices, n - 1, mod); } };
+    keys = { digit: function (n, mod) { if (n >= 1 && n <= choices.length) choose(id, choices, n - 1, mod); }, touch: DIGITS(choices.length) };
   });
   keys = {};
 }
@@ -740,7 +773,7 @@ function nursePrompt(id) {
   main.innerHTML = '<p class="c">The nurse turns back at the door.</p><p id="tx"></p>';
   typeText($('tx'), '"Doctor, she takes glargine 20 units at night. Should I give her home dose tonight while the drip runs?"', function () {
     foot('Y or N? <span class="blink">_</span>', '');
-    keys = { code: function (c) {
+    keys = { touch: [['YES', 'KeyY', 1], ['NO', 'KeyN', 1]], code: function (c) {
       if (c !== 'KeyY' && c !== 'KeyN') return;
       S.glargine = c === 'KeyY'; sfx.pick();
       main.innerHTML += '<p class="' + (S.glargine ? 'g' : 'y') + '">' + (S.glargine ? 'Glargine 20 units is given at 2100. The drip keeps running.' : 'The glargine is held. The drip keeps running.') + '</p>';
@@ -806,6 +839,9 @@ window.addEventListener('keydown', function (e) {
   if (e.metaKey || e.ctrlKey) return;
   var c = e.code;
   if (c === 'Space' || c === 'Enter' || c.indexOf('Digit') === 0 || c === 'BracketLeft' || c === 'BracketRight') e.preventDefault();
+  press(c, e.shiftKey, e.altKey);
+});
+function press(c, shift, alt) {
   if (c === 'KeyM' && !keys.code) { muted = !muted; return; }
   if (c === 'BracketRight') { main.onclick = null; return go(stepIdx + 1); }
   if (c === 'BracketLeft') { main.onclick = null; return go(stepIdx - 1); }
@@ -816,10 +852,44 @@ window.addEventListener('keydown', function (e) {
     return;
   }
   var m = /^(Digit|Numpad)([1-9])$/.exec(c);
-  if (m && keys.digit) return keys.digit(+m[2], e.shiftKey ? 'good' : (e.altKey ? 'bad' : null));
+  if (m && keys.digit) return keys.digit(+m[2], shift ? 'good' : (alt ? 'bad' : null));
   if (c === 'KeyR' && keys.r) return keys.r();
   if (keys.code) keys.code(c);
-});
+}
+
+/* ---------- touch ---------- */
+function DIGITS(n) { var a = []; for (var i = 1; i <= n; i++) a.push([String(i), 'Digit' + i, 1]); return a; }
+var pad = null, padSig = '';
+function renderPad() {
+  var b = (keys.touch || []).slice();
+  if (keys.r) b.push(['REWIND', 'KeyR', !keys.space && !keys.touch]);
+  if (stepIdx > 0) b.push(['BACK', 'BracketLeft']);
+  b.push([muted ? 'SOUND' : 'MUTE', 'MUTE']);
+  var sig = JSON.stringify(b); if (sig === padSig) return; padSig = sig;
+  pad.innerHTML = b.map(function (x) { return '<button data-c="' + x[1] + '"' + (x[2] ? ' class="hot"' : '') + '>' + x[0] + '</button>'; }).join('');
+}
+function enableTouch() {
+  if (touch) return; touch = true;
+  document.body.classList.add('touch');
+  pad = document.createElement('div'); pad.id = 'pad'; document.body.appendChild(pad);
+  var turn = document.createElement('div'); turn.id = 'turn'; turn.textContent = 'Turn your phone sideways for a bigger screen'; document.body.appendChild(turn);
+  pad.addEventListener('click', function (e) {
+    var c = e.target.getAttribute('data-c'); if (!c) return;
+    if (c === 'MUTE') muted = !muted; else press(c);
+    renderPad();
+  });
+  stage.addEventListener('click', function (e) {
+    var t = e.target, el;
+    if (typing) return typing();
+    if (t.closest && t.closest('.item')) return;
+    if (t.closest && (el = t.closest('[data-c]'))) return press(el.getAttribute('data-c'));
+    if (t.closest && (el = t.closest('[data-d]')) && keys.digit) return press('Digit' + el.getAttribute('data-d'));
+    if (!keys.digit) press('Space');
+  });
+  setInterval(renderPad, 120); fit(); if (stepIdx === 0) go(0);
+}
+window.addEventListener('touchstart', enableTouch, { passive: true });
+if ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /[?&]touch=1/.test(location.search)) enableTouch();
 
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { go(0); }); else go(0);
 go(0);
