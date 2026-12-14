@@ -17,12 +17,12 @@
     content: ''; position: absolute; inset: 0; pointer-events: none;
     background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,0.18) 3px);
   }
-  .g { color: #55ff55; } .r { color: #ff5555; } .y { color: #ffff55; } .c { color: #55ffff; } .dim { color: #aaaaaa; }
+  .g { color: #55ff55; } .r { color: #ff5555; } .y { color: #ffff55; } .c { color: #55ffff; } .dim { color: #cfcfcf; }
   #bar { height: 32px; padding: 2px 16px 0; display: flex; justify-content: space-between; color: #55ff55; border-bottom: 2px solid #55ff55; box-sizing: border-box; }
   #mon { height: 62px; display: flex; border-bottom: 2px solid #55ff55; box-sizing: border-box; background: #001a00; }
   #mon .cell { flex: 1; text-align: center; border-right: 1px solid #0a5a0a; padding-top: 2px; }
   #mon .cell:last-child { border-right: none; }
-  #mon .lab { font-size: 18px; color: #2fbf2f; line-height: 1; }
+  #mon .lab { font-size: 21px; color: #55e055; line-height: 1; }
   #mon .val { font-size: 32px; color: #7dff7d; line-height: 1; text-shadow: 0 0 6px #1fae1f; }
   #mon .val.chg { color: #ffff55; text-shadow: 0 0 6px #b0b020; }
   #mon .val.alarm { color: #ff5555; text-shadow: 0 0 6px #b02020; }
@@ -35,7 +35,7 @@
   .choice.picked { color: #000; background: #55ff55; }
   .choice.faded { color: #666; }
   .card { border: 2px dashed #ffff55; color: #ffff55; padding: 4px 12px; margin: 8px 0; }
-  .odds { color: #aaaaaa; font-size: 23px; margin-top: 6px; }
+  .odds { color: #cfcfcf; font-size: 26px; margin-top: 6px; }
   .odds .hit { color: #f2f2f2; }
   .blink { animation: blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity: 0; } }
   .title { font-size: 92px; text-align: center; color: #55ff55; line-height: 0.9; margin: 26px 0 6px; text-shadow: 4px 4px 0 #0a5a0a; }
@@ -44,12 +44,17 @@
   .teach .ans { color: #55ff55; margin: 0 0 8px; }
   .teach .b { margin: 0 0 4px; padding-left: 26px; text-indent: -26px; font-size: 25px; }
   .teach .b.sub { padding-left: 60px; color: #55ffff; }
-  .teach .src { position: absolute; left: 22px; right: 22px; bottom: 38px; font-size: 20px; color: #aaaaaa; }
+  .sv { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 14px; }
+  .sv-t { width: 430px; padding-top: 34px; }
+  .sv a { color: #55ffff; text-decoration: none; }
+  body.touch .sv a { text-decoration: underline; }
+  #qr { display: block; width: 444px; height: 444px; image-rendering: pixelated; position: relative; z-index: 2; }
+  .teach .src { position: absolute; left: 22px; right: 22px; bottom: 38px; font-size: 23px; color: #cfcfcf; }
   .shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; margin: 6px 0 8px; }
   .item { cursor: pointer; padding: 0 6px; border: 1px solid #333; }
   .item:hover { border-color: #55ff55; }
   .item.on { background: #55ff55; color: #000; }
-  .asked { font-size: 23px; color: #55ffff; margin: 0 0 2px; }
+  .asked { font-size: 25px; color: #55ffff; margin: 0 0 2px; }
   table.labs { border-collapse: collapse; width: 100%; font-size: 25px; }
   table.labs td { padding: 0 10px 0 0; }
   table.labs td.v { color: #f2f2f2; } table.labs td.k { color: #55ff55; }
@@ -542,6 +547,37 @@ var TAKEHOME = ['Fluids first, then potassium, then insulin.',
   'Basal insulin before the drip comes off.',
   'A normal glucose and a normal pH do not rule out DKA.'];
 
+/* Post-session survey: responder link and its QR code (29 x 29 modules, 1 = dark) */
+var SURVEY = { url: 'https://forms.gle/sR1fGZMmLG5kRRRLA', qr: [
+  '11111110011111110111001111111',
+  '10000010111010010100001000001',
+  '10111010101110101001101011101',
+  '10111010100110111000101011101',
+  '10111010010111110101101011101',
+  '10000010001101101110101000001',
+  '11111110101010101010101111111',
+  '00000000100011000010000000000',
+  '10000010110100110000111001110',
+  '00110100011000100111110110110',
+  '11011111010100010000010110000',
+  '00101101111010101001011101000',
+  '00001110000101101001011100001',
+  '10110000001111101110101110011',
+  '11010111010011110000101001100',
+  '10110101010111111001100010101',
+  '10001111000000111000100101100',
+  '11001001011100001111101110111',
+  '11101011011101111101001001001',
+  '10101100111000110011111100000',
+  '10011110110010011001111110111',
+  '00000000101101000010100011000',
+  '11111110011111110101101011100',
+  '10000010010001010000100010011',
+  '10111010001111010011111111011',
+  '10111010001001001001010001101',
+  '10111010010101011001011111110',
+  '10000010001101011000010001101',
+  '11111110100010000101010110100'] };
 var REFS = ['Umpierrez GE, et al. Hyperglycemic crises in adults with diabetes: a consensus report. Diabetes Care. 2024;47:1257-1275.',
   'American Diabetes Association. Diabetes care in the hospital: Standards of Care in Diabetes-2026. Diabetes Care. 2026;49(Suppl 1):S339-S355.',
   'Yan JW, Haas NL. Managing diabetic ketoacidosis. Ann Emerg Med. 2026;88:614-620.',
@@ -554,7 +590,7 @@ var REFS = ['Umpierrez GE, et al. Hyperglycemic crises in adults with diabetes: 
   'Ammar A, et al. Closing the gap: DKA nomograms. Ann Pharmacother. 2026.'];
 
 /* ---------- flow ---------- */
-var STEPS = ['title', 'patient', 'store', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'score', 'vote', 'walt', 'takehome', 'refs', 'ruth'];
+var STEPS = ['title', 'patient', 'store', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'score', 'vote', 'walt', 'takehome', 'refs', 'survey', 'ruth'];
 var stepIdx = 0, snapshots = {};
 
 function go(i) {
@@ -567,6 +603,7 @@ function go(i) {
   if (id === 'score') return scoreScreen();
   if (id === 'takehome') return takehomeScreen();
   if (id === 'refs') return refsScreen();
+  if (id === 'survey') return surveyScreen();
   runNode(id);
 }
 function next() {
@@ -575,7 +612,8 @@ function next() {
   var a = cur === 'store' ? 0 : (cur === 'score' ? 7 : (from && from.lm !== undefined ? from.lm : null));
   var b = to && to.lm !== undefined ? to.lm : null;
   if (STEPS[stepIdx] === 'ruth') return go(STEPS.indexOf('takehome'));
-  if (STEPS[stepIdx] === 'refs') return go(0);
+  if (STEPS[stepIdx] === 'refs') return go(STEPS.indexOf('survey'));
+  if (STEPS[stepIdx] === 'survey') return go(0);
   if (a !== null && b !== null && b > a) {
     layout(false); sceneMode = 'trail'; main.innerHTML = ''; foot('', '');
     travel(a, b, function () { go(stepIdx + 1); });
@@ -828,9 +866,25 @@ function takehomeScreen() {
 function refsScreen() {
   layout(true); bar('REFERENCES', '');
   var h = '<div class="teach"><h2>REFERENCES</h2>';
-  REFS.forEach(function (t) { h += '<p class="b" style="font-size:21px;margin-bottom:5px">* ' + esc(t) + '</p>'; });
+  REFS.forEach(function (t) { h += '<p class="b" style="font-size:24px;margin-bottom:5px">* ' + esc(t) + '</p>'; });
   h += '</div>';
-  main.innerHTML = h; foot('Press SPACE for the title screen', '');
+  main.innerHTML = h; foot('Press SPACE for the survey', '');
+  keys = { space: function () { go(STEPS.indexOf('survey')); } };
+}
+function surveyScreen() {
+  layout(true); bar('SURVEY', ''); setMon({}); monVals = {};
+  var shown = SURVEY.url.replace('https://', '');
+  main.innerHTML = '<div class="teach"><h2>TRAIL SURVEY</h2><div class="sv"><div class="sv-t">' +
+    '<p class="y" style="font-size:38px">Scan the code with your phone camera.</p>' +
+    '<p>A brief survey about this session.</p><p>Anonymous and voluntary.</p>' +
+    '<p class="dim" style="margin-top:26px">Or open the link in the chat:</p>' +
+    '<p style="font-size:34px"><a href="' + SURVEY.url + '" target="_blank" rel="noopener">' + shown + '</a></p>' +
+    '</div><canvas id="qr"></canvas></div></div>';
+  var q = SURVEY.qr, n = q.length, m = 12, pad = 4, cv = $('qr'), c = cv.getContext('2d');
+  cv.width = cv.height = (n + pad * 2) * m;
+  c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = '#000';
+  for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (q[y].charAt(x) === '1') c.fillRect((x + pad) * m, (y + pad) * m, m, m);
+  foot('Press SPACE for the title screen', '');
   keys = { space: function () { go(0); } };
 }
 
@@ -881,6 +935,7 @@ function enableTouch() {
   stage.addEventListener('click', function (e) {
     var t = e.target, el;
     if (typing) return typing();
+    if (t.closest && t.closest('a')) return;
     if (t.closest && t.closest('.item')) return;
     if (t.closest && (el = t.closest('[data-c]'))) return press(el.getAttribute('data-c'));
     if (t.closest && (el = t.closest('[data-d]')) && keys.digit) return press('Digit' + el.getAttribute('data-d'));
