@@ -76,7 +76,12 @@
     #turn { display: block; }
   }
   .dice { font-size: 120px; text-align: center; color: #ffff55; line-height: 1; margin-top: 30px; }
+  .dicerow { text-align: center; } .dicerow .dice { display: inline-block; position: relative; min-width: 190px; }
+  #cloud { position: absolute; left: 100%; top: -38px; margin-left: 30px; width: 224px; height: 216px; image-rendering: pixelated; visibility: hidden; transform: translateX(56px); transition: transform .28s steps(4); }
+  #cloud.in { visibility: visible; transform: none; }
+  #river { display: block; width: 912px; height: 208px; image-rendering: pixelated; border: 2px solid #55ff55; margin: 6px auto; }
   .score td { padding: 0 24px 2px 0; }
+  .mc { width: 46px; height: 28px; image-rendering: pixelated; vertical-align: -6px; margin: -4px 4px -4px 0; } .mcn { margin-right: 22px; }
 </style>
 </head>
 <body>
@@ -118,18 +123,41 @@ function tone(freq, dur, type, vol, when) {
     o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur);
   } catch (e) {}
 }
+function noise(dur, vol, when, type, f0, f1) {
+  if (muted) return;
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    var len = Math.floor(AC.sampleRate * dur), buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    var src = AC.createBufferSource(), flt = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime + (when || 0);
+    src.buffer = buf; flt.type = type; flt.frequency.setValueAtTime(f0, t); flt.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(flt); flt.connect(g); g.connect(AC.destination); src.start(t); src.stop(t + dur);
+  } catch (e) {}
+}
 var sfx = {
   pick: function () { tone(660, 0.07); },
   good: function () { tone(523, 0.1); tone(659, 0.1, 'square', 0.05, 0.1); tone(784, 0.18, 'square', 0.05, 0.2); },
   bad: function () { tone(196, 0.18, 'sawtooth'); tone(147, 0.3, 'sawtooth', 0.05, 0.18); },
   dead: function () { tone(880, 1.6, 'square', 0.04); },
   roll: function () { tone(300 + Math.random() * 500, 0.04); },
-  step: function () { tone(120, 0.03, 'square', 0.03); }
+  step: function () { tone(120, 0.03, 'square', 0.03); },
+  chime: function () { tone(1047, 0.09, 'triangle', 0.06); tone(1319, 0.09, 'triangle', 0.06, 0.09); tone(1568, 0.09, 'triangle', 0.06, 0.18); tone(2093, 0.3, 'triangle', 0.05, 0.27); },
+  drizzle: function () { noise(1.1, 0.035, 0, 'highpass', 3500, 3500); tone(196, 0.16, 'triangle', 0.07); tone(165, 0.3, 'triangle', 0.07, 0.16); },
+  rain: function () { noise(1.7, 0.06, 0, 'highpass', 2500, 2500); },
+  splash: function () { noise(0.3, 0.14, 0, 'highpass', 900, 2600); },
+  wobble: function () { tone(180, 0.12, 'sawtooth', 0.05); tone(150, 0.2, 'sawtooth', 0.05, 0.12); },
+  capsize: function () { noise(0.7, 0.22, 0, 'lowpass', 1200, 90); tone(150, 0.2, 'sawtooth', 0.05); tone(95, 0.5, 'sawtooth', 0.05, 0.2); },
+  thunder: function (when) {
+    noise(0.1, 0.35, when, 'lowpass', 5000, 900);                 // the crack
+    noise(1.3, 0.4, (when || 0) + 0.06, 'lowpass', 500, 55);      // the rumble
+    tone(55, 0.5, 'sawtooth', 0.05, (when || 0) + 0.05);
+  }
 };
 
 /* ---------- state ---------- */
 var S = { ua: false, hcg: false, fluid: 'LR', glargine: false, delay: 0, lowK: 3.4, lowGlu: 170, picks: [] };
-var META = { rewinds: 0, tombs: 0 };
+var META = { rewinds: 0, tombs: 0, clouds: { white: 0, black: 0, storm: 0 } };
 var keys = {};            // current key handlers
 var typing = null;        // active typewriter
 
@@ -150,11 +178,12 @@ function setMon(vals, alarm) {
 function patchMon(p, alarm) { var v = clone(monVals); for (var k in p) v[k] = p[k]; setMon(v, alarm); }
 
 /* ---------- scene (pixel trail) ---------- */
-var LANDMARKS = ['Triage Landing', 'Fluid Springs', 'Fort Potassium', 'Insulin Rock', 'The pH River', 'Glucose 250 Crossing', 'Stalled Wagon Gulch', 'Gap Closure Pass', 'ICU Valley'];
-var GAP = 420, cam = 0, wheel = 0, sceneMode = 'trail', sceneLabel = '';
+var LANDMARKS = ['Triage Landing', 'Fluid Springs', 'Fort Potassium', 'Insulin Rock', 'The pH River', 'Glucose 250 Crossing', 'Stalled Wagon Gulch', 'Gap Closure Pass', 'ICU Valley', 'Euglycemia Flats', 'Dialysis Dry Wash', 'Whiskey Creek', 'The Long Dry Road'];
+var travelTok = 0, GAP = 420, cam = 0, wheel = 0, sceneMode = 'trail', sceneLabel = '';
 function px(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
 function drawLandmark(i, x) {
   var g = 66;
+  if (i > 8) i = [0, 6, 4, 3][i - 9];
   if (i === 0) { px(x, g - 22, 30, 22, '#f2f2f2'); px(x + 4, g - 28, 22, 6, '#f2f2f2'); px(x + 12, g - 18, 6, 14, '#ff5555'); px(x + 8, g - 14, 14, 6, '#ff5555'); }
   else if (i === 1) { px(x, g - 6, 34, 6, '#55ffff'); px(x + 6, g - 10, 22, 4, '#55ffff'); px(x + 14, g - 24, 4, 14, '#aa5500'); px(x + 8, g - 26, 16, 3, '#aa5500'); }
   else if (i === 2) { px(x, g - 26, 44, 26, '#aa5500'); for (var k = 0; k < 5; k++) px(x + k * 10, g - 32, 5, 6, '#aa5500'); px(x + 17, g - 14, 10, 14, '#000'); px(x + 20, g - 46, 2, 14, '#aaaaaa'); px(x + 22, g - 46, 12, 7, '#ffff55'); }
@@ -203,17 +232,18 @@ function drawScene(moving) {
     ctx.fillText(sceneLabel, 240, 14);
   }
 }
-function travel(from, to, done) {
-  var a = from * GAP, b = to * GAP, t0 = null, dur = 2300, stopped = false;
-  sceneLabel = 'Traveling to ' + LANDMARKS[to] + '...';
+function travel(from, to, done, dest) {
+  var a = from * GAP, b = to * GAP, t0 = null, dur = Math.max(1100, 2300 * (to - from)), stopped = false, tok = ++travelTok;
+  sceneLabel = 'Traveling to ' + (dest || LANDMARKS[to]) + '...';
   keys = { space: function () { stopped = true; } };
   function frame(ts) {
+    if (tok !== travelTok) return;
     if (!t0) t0 = ts;
     var f = Math.min(1, (ts - t0) / dur); if (stopped) f = 1;
     cam = a + (b - a) * f; wheel++; if (wheel % 6 === 0) sfx.step();
     drawScene(f < 1);
     if (f < 1) requestAnimationFrame(frame);
-    else { sceneLabel = LANDMARKS[to]; drawScene(false); done(); }
+    else { sceneLabel = LANDMARKS[to] || ('On the trail to ' + dest); drawScene(false); done(); }
   }
   requestAnimationFrame(frame);
 }
@@ -238,7 +268,7 @@ function typeText(el, text, done) {
   var i = 0, timer;
   function finish() { clearInterval(timer); el.textContent = text; typing = null; done(); }
   typing = finish;
-  timer = setInterval(function () { i += 3; el.textContent = text.slice(0, i); if (i >= text.length) finish(); }, 16);
+  timer = setInterval(function () { if (typing !== finish) { clearInterval(timer); return; } i += 3; el.textContent = text.slice(0, i); if (i >= text.length) finish(); }, 16);
 }
 
 /* ---------- content ---------- */
@@ -336,10 +366,10 @@ NODES.n4 = {
 };
 
 NODES.n5 = {
-  lm: 4, hour: 3, title: 'THE RIVER CROSSING',
+  lm: 4, hour: 3, title: 'THE RIVER CROSSING', river: true,
   mon: function () { return { HR: '132', BP: '102/60', RR: '38', T: '38.6', GLU: '330', K: '3.9', pH: '6.95', HCO3: '6', BOHB: '6.8' }; },
   alarm: ['RR', 'pH'],
-  text: 'RR 38 and shallower. She vomited once 20 minutes ago. GCS 12, follows commands. Venous pH 6.95, pCO2 28. The river is 6.95 deep.',
+  text: 'RR 38 and shallower. She vomited once 20 minutes ago. GCS 12, follows commands. SpO2 97% on room air. Venous pH 6.95, pCO2 28. The river is 6.95 deep.',
   choices: [
     { t: 'Intubate: etomidate and rocuronium. Ventilator rate 16, tidal volume 450 mL', o: [
       { p: 50, tone: 'death', mon: { pH: '6.80', HR: 'PEA', BP: '--', RR: '16' }, alarm: ['pH', 'HR'], text: 'On the ventilator her pCO2 climbs to 40. pH 6.80. Pulseless electrical activity.', epitaph: ['HERE LIES', 'MAYA', 'pH 6.80', 'She was breathing', 'better than', 'your ventilator.'] },
@@ -363,6 +393,7 @@ NODES.n5 = {
       '  Bicarbonate 6, pCO2 18: pH 7.15',
       '  Bicarbonate 6, pCO2 40: pH 6.80',
       'Kussmaul breathing can exceed 40 L/min. A ventilator at rate 30 and 1 L delivers 30.',
+      'High-flow here is for work of breathing, not oxygen. The flow washes out dead space.',
       'Intubate for: no airway protection, arrest or imminent arrest, a required procedure.',
       'If you must:',
       '  Resuscitate first, pressor ready',
@@ -377,7 +408,7 @@ NODES.n5 = {
 NODES.n6 = {
   lm: 5, hour: 4, title: 'GLUCOSE 250 CROSSING',
   mon: function () { return { HR: '114', BP: '108/64', RR: '30', T: '38.4', GLU: '190', K: '3.9', pH: '7.10', HCO3: '9', BOHB: '5.0' }; },
-  text: "Glucose 190. BOHB 5.0. Bicarbonate 9. Potassium 3.9. Fluids: lactated Ringer's with KCl at 250 mL/h. Insulin 0.1 units/kg/h.",
+  text: "The nurse calls: \"Her sugar is 190, under 200 now. Should I stop the insulin drip?\" BOHB 5.0. Bicarbonate 9. Potassium 3.9. Fluids: lactated Ringer's with KCl at 250 mL/h. Insulin 0.1 units/kg/h.",
   choices: [
     { t: 'Insulin 0.05 units/kg/h. No dextrose. Recheck glucose in 1 hour', o: [
       { p: 60, tone: 'bad', lowGlu: 58, mon: { GLU: '58' }, alarm: ['GLU'], text: 'Hour 5: glucose 58. She is sweaty and confused. D50 given.' },
@@ -413,8 +444,8 @@ NODES.n7 = {
   choices: function () {
     var okP = S.ua ? 80 : 60, late = S.ua ? '' : ' Antibiotics start now, six hours late.';
     return [
-      { t: 'Insulin 0.2 units/kg/h', o: [{ tone: 'bad', delay: 2, mon: { BOHB: '4.1', BP: '84/46' }, alarm: ['BP'], text: 'Hour 9: BOHB 4.1, lactate 5.2, BP 84/46. You lose 2 hours, and she still needs the CT.' }] },
-      { t: 'Crystalloid 1 L bolus. Broaden to piperacillin-tazobactam', o: [{ tone: 'bad', delay: 1, mon: { BP: '98/58' }, text: 'BP 98/58 for an hour, then it falls again. BOHB 4.5. You lose 1 hour.' }] },
+      { t: 'Insulin 0.2 units/kg/h and D10', o: [{ tone: 'bad', delay: 2, mon: { BOHB: '4.1', BP: '84/46' }, alarm: ['BP'], text: 'Hour 9: BOHB 4.1, lactate 5.2, BP 84/46. You lose 2 hours, and she still needs the CT.' }] },
+      { t: 'Crystalloid bolus, pressors as needed. Broaden to vancomycin and piperacillin-tazobactam', o: [{ tone: 'bad', delay: 1, mon: { BP: '98/58' }, text: 'BP 98/58 on norepinephrine. BOHB 4.5. The source is still there. You lose 1 hour.' }] },
       { t: 'New IV site. New insulin bag and tubing', o: [{ tone: 'ok', delay: 0.33, text: 'The line was fine. BOHB 4.6. You lose 20 minutes.' }] },
       { t: 'CT abdomen and pelvis', o: [
         { p: okP, tone: 'good', mon: { T: '37.8', BP: '108/64', BOHB: '2.0' }, text: 'CT: a 7 mm obstructing right ureteral stone with hydronephrosis. Urology places a stent. BOHB 2.0 by hour 10.' + late },
@@ -474,26 +505,29 @@ NODES.vote = {
   choices: [
     { t: 'Age 34, pH 7.18, bicarbonate 12, 22 weeks pregnant', o: [{ tone: 'bad', text: 'Pregnancy is excluded from the subcutaneous protocols. She needs a drip and obstetrics.' }] },
     { t: 'Age 45, pH 7.28, bicarbonate 17, glucose 210, takes empagliflozin', o: [{ tone: 'bad', text: 'The mildest numbers, and the wrong wagon. SGLT2 inhibitor DKA is excluded. It recurs for days.' }] },
-    { t: 'Age 19, pH 7.26, bicarbonate 16, glucose 380, vomiting has stopped', o: [{ tone: 'good', text: 'Mild, uncomplicated DKA. Subcutaneous rapid-acting insulin every 1 to 2 hours, no drip, no ICU.' }] },
+    { t: 'Age 19, pH 7.26, bicarbonate 16, glucose 380, vomiting has stopped', o: [{ tone: 'good', text: 'Mild, uncomplicated DKA. She fits the SQuID protocol: subcutaneous insulin, no drip, no ICU.' }] },
     { t: 'Age 62, pH 7.22, bicarbonate 13, on hemodialysis', o: [{ tone: 'bad', text: 'Kidney failure is excluded. Insulin lingers, and standard fluids will hurt her.' }] }
   ],
   teach: {
     ans: 'Age 19, pH 7.26, bicarbonate 16, vomiting has stopped',
-    b: ['Mild or moderate, uncomplicated DKA: subcutaneous rapid-acting insulin every 1 to 2 hours. No drip, no ICU.',
+    b: ['SQuID protocol (subcutaneous insulin in DKA): an ED protocol for mild or moderate, uncomplicated DKA.',
+      '  Glargine right away',
+      '  Rapid-acting insulin under the skin, re-dosed with a glucose check every 2 hours',
+      '  No drip, no ICU',
       'Not for: pregnancy, kidney failure, heart failure, SGLT2 inhibitor DKA, severe DKA.',
       'ICU for: severe DKA, altered mental status, a serious precipitant.',
       'Mild DKA that has resolved, on subcutaneous insulin, with follow-up: can go home from the ED.',
       'One in three patients has another episode, most within 2 weeks.'],
-    src: '2024 consensus report (Umpierrez); ADA Standards of Care 2026; Yan & Haas, Ann Emerg Med 2026; EMCrit (Farkas)'
+    src: 'Griffey, Acad Emerg Med 2023 and 2025 (SQuID); 2024 consensus report (Umpierrez); Yan & Haas, Ann Emerg Med 2026; EMCrit (Farkas)'
   }
 };
 
 NODES.walt = {
-  night: 'Community ED, 3 a.m.', hour: 0.5, title: 'SIDE TRAIL: THE GLUCOSE IS 178', noDelay: true,
+  lm: 9, hour: 0.5, title: 'SIDE TRAIL: THE GLUCOSE IS 178', noDelay: true,
   mon: function () { return { HR: '112', BP: '118/70', RR: '24', T: '37.0', GLU: '178', K: '3.6', pH: '7.36', HCO3: '17' }; },
   intro: ['Walt, 58. Type 2 diabetes on metformin and empagliflozin. 85 kg.',
     'Three days of vomiting after starting a low-carbohydrate diet.',
-    'Triage note: "Nausea and vomiting. Glucose fine."',
+    'Community ED, 3 a.m. Triage note: "Nausea and vomiting. Glucose fine."',
     'HR 112, BP 118/70, RR 24, afebrile, SpO2 98%.'],
   text: 'Na 136, K 3.6, Cl 93, HCO3 17, anion gap 26, glucose 178, creatinine 1.3. Venous pH 7.36, pCO2 31. Lactate 1.9. Ethanol negative. What is the diagnosis?',
   choices: [
@@ -505,20 +539,22 @@ NODES.walt = {
     { t: 'Metformin-associated lactic acidosis', o: [{ tone: 'bad', text: 'The lactate is 1.9. Nephrology is unimpressed. You lose 1 hour.' }] }
   ],
   teach: {
+    topic: 'EUGLYCEMIC DKA (SGLT2 INHIBITOR)',
     ans: 'Diabetic ketoacidosis',
-    b: ['Known diabetes + BOHB 3 or higher + bicarbonate under 18 = DKA, at any glucose.',
+    b: ['DKA needs all three:',
+      '  D: glucose 200 or higher, OR known diabetes',
+      '  K: BOHB 3.0 or higher',
+      '  A: pH under 7.3, OR bicarbonate under 18',
+      'Walt meets all three: known diabetes (glucose 178), BOHB 5.8, bicarbonate 17 (pH 7.36).',
       'A gap of 26 should have dropped his bicarbonate to about 10. Vomiting added a metabolic alkalosis.',
       'Board point: the exam may not give you the anion gap. Calculate it. 136 - 93 - 17 = 26.',
-      'Treat it:',
-      '  Same insulin, 0.1 units/kg/h',
-      '  Dextrose from the start',
-      '  Stop the SGLT2 inhibitor'],
+      'Treat it: same insulin 0.1 units/kg/h, dextrose from the start, stop the SGLT2 inhibitor.'],
     src: '2024 consensus report (Umpierrez); Yan & Haas, Ann Emerg Med 2026; EMCrit (Farkas)'
   }
 };
 
 NODES.ruth = {
-  night: 'Next wagon', hour: 0.25, title: 'BONUS: NO RIVERS TO CROSS', noDelay: true,
+  lm: 10, hour: 0.25, title: 'BONUS: NO RIVERS TO CROSS', noDelay: true,
   mon: function () { return { HR: '104', BP: '168/94', RR: '26', T: '36.9', GLU: '720', K: '5.9', pH: '7.20', HCO3: '12', BOHB: '5.1' }; },
   text: 'Ruth, 61, anuric on hemodialysis, missed Monday. Glucose 720, potassium 5.9, BOHB 5.1, bicarbonate 12. Crackles at both bases. SpO2 91%.',
   choices: [
@@ -528,12 +564,69 @@ NODES.ruth = {
     { t: 'Sodium bicarbonate infusion. Insulin 0.1 units/kg/h', o: [{ tone: 'bad', lowGlu: 52, mon: { GLU: '52', RR: '34' }, alarm: ['GLU', 'RR'], text: 'More sodium and volume worsen her edema. At hour 5 her glucose is 52, because insulin lingers without kidneys.' }] }
   ],
   teach: {
+    topic: 'DKA ON HEMODIALYSIS',
     ans: 'Insulin 0.05 units/kg/h. No fluid bolus',
     b: ['No urine means no osmotic diuresis. She is not volume or potassium depleted.',
       'Insulin alone can clear the pulmonary edema.',
       'Start insulin lower. It clears slowly in kidney failure.',
       'Her anion gap never normalizes. Follow BOHB.'],
     src: 'Expert opinion: EMCrit (Farkas). 2024 consensus report (Umpierrez)'
+  }
+};
+
+NODES.aka = {
+  lm: 11, hour: 0.5, title: 'BONUS: WHISKEY CREEK', noDelay: true,
+  mon: function () { return { HR: '118', BP: '104/66', RR: '26', T: '37.1', GLU: '92', K: '3.3', pH: '7.21', HCO3: '12', BOHB: '6.4' }; },
+  intro: ['Dale, 47. Drinks a fifth of whiskey a day. No diabetes.',
+    'His last drink was two days ago. He has been vomiting since and has not eaten.',
+    'HR 118, BP 104/66, RR 26, afebrile, SpO2 98%. Diffuse abdominal tenderness.'],
+  text: 'Glucose 92. Bicarbonate 12, anion gap 32, venous pH 7.21. BOHB 6.4. Lactate 3.1. Ethanol undetectable. Osmolar gap 6. Potassium 3.3, magnesium 1.3. What is the best next step?',
+  choices: [
+    { t: 'Normal saline 1 L bolus. Insulin 0.1 units/kg/h', o: [{ tone: 'bad', lowGlu: 38, mon: { GLU: '38', K: '2.8' }, alarm: ['GLU', 'K'], text: 'Hour 1: glucose 38, potassium 2.8. He seizes. He never needed insulin.' }] },
+    { t: 'Thiamine 100 mg IV. D5 normal saline with potassium. Magnesium', o: [{ tone: 'good', mon: { HR: '96', GLU: '128', K: '3.8', pH: '7.33', HCO3: '19', BOHB: '1.6' }, text: 'Hour 6: BOHB 1.6, bicarbonate 19. He is asking for a sandwich. Lipase and the withdrawal scale are next.' }] },
+    { t: 'Normal saline 2 L. Recheck in 2 hours', o: [{ tone: 'ok', mon: { HR: '104', GLU: '61', BOHB: '5.6' }, alarm: ['GLU'], text: 'Hour 2: glucose 61, BOHB 5.6. Saline fixed the volume. Without dextrose the ketones keep coming.' }] },
+    { t: 'Fomepizole. Call nephrology for dialysis', o: [{ tone: 'bad', text: 'An osmolar gap of 6 and a BOHB of 6.4 explain the acidosis. Nephrology is unimpressed. You lose 1 hour.' }] }
+  ],
+  teach: {
+    topic: 'ALCOHOLIC KETOACIDOSIS',
+    ans: 'Thiamine, dextrose in saline, potassium and magnesium',
+    b: ['Alcoholic ketoacidosis: alcohol use, poor intake, vomiting, ketoacidosis.',
+      'Glucose is low, normal, or mildly high.',
+      'Run D-K-A: no diabetes and glucose under 200. This is not DKA. No insulin.',
+      'Treat it:',
+      '  Fluids and dextrose. Dextrose shuts off ketone production',
+      '  Thiamine with the dextrose',
+      '  Replace potassium, magnesium and phosphate',
+      'Look for company: pancreatitis, GI bleed, withdrawal, toxic alcohols.'],
+    src: 'Long, Lentz & Gottlieb, J Emerg Med 2021; 2024 consensus report (Umpierrez)'
+  }
+};
+
+NODES.hhs = {
+  lm: 12, hour: 0.25, title: 'BONUS: THE LONG DRY ROAD', noDelay: true,
+  mon: function () { return { HR: '112', BP: '98/60', RR: '20', T: '37.8', GLU: '1080', K: '4.4', pH: '7.36', HCO3: '22', BOHB: '0.8' }; },
+  intro: ['Earl, 64. Type 2 diabetes on metformin. Lives alone, 90 kg.',
+    'Found confused by his daughter after a week of thirst and poor intake.',
+    'HR 112, BP 98/60, RR 20, T 37.8, SpO2 96%. GCS 13. Dry mouth, no focal deficit.'],
+  text: 'Glucose 1,080. Sodium 148. Effective osmolality 356. Venous pH 7.36, bicarbonate 22, BOHB 0.8. Potassium 4.4. Creatinine 2.1. What is the best first step?',
+  choices: [
+    { t: 'Regular insulin 0.1 units/kg IV bolus, then 0.1 units/kg/h', o: [{ tone: 'bad', mon: { GLU: '760', BP: '76/40', HR: '128' }, alarm: ['BP'], text: 'Hour 1: glucose 760, BP 76/40. Glucose and water left his vessels together. He is harder to wake.' }] },
+    { t: '0.45% saline at 500 mL/h', o: [{ tone: 'ok', mon: { GLU: '980', BP: '92/56' }, text: 'Hour 2: BP 92/56. Half-normal saline refills him slowly. You switch to isotonic fluid.' }] },
+    { t: 'Isotonic crystalloid 1 L bolus and reassess. Then insulin 0.05 units/kg/h', o: [{ tone: 'good', mon: { HR: '98', GLU: '900', BP: '112/68' }, text: 'Hour 2: BP 112/68. Glucose 900 on fluid alone. Insulin starts at 0.05 and the glucose falls about 100 per hour.' }] },
+    { t: 'Isotonic crystalloid 1 L bolus. Insulin 0.1 units/kg/h now', o: [{ tone: 'ok', mon: { HR: '104', GLU: '700', BP: '104/62' }, text: 'Hour 2: glucose 700. That is 190 per hour, faster than the 90 to 120 the consensus allows. You halve the insulin.' }] }
+  ],
+  teach: {
+    topic: 'HYPEROSMOLAR HYPERGLYCEMIC STATE (HHS)',
+    ans: 'Isotonic crystalloid 1 L bolus and reassess. Then insulin 0.05 units/kg/h',
+    b: ['HHS: glucose 600 or higher, effective osmolality over 300, BOHB under 3, pH 7.3 or higher.',
+      'Fluids first. Isotonic. 0.45% saline only if the osmolality is not falling.',
+      'Insulin starts lower: 0.05 units/kg/h.',
+      'Go slowly:',
+      '  Glucose down no faster than 90 to 120 mg/dL per hour',
+      '  Sodium down no more than 10 mmol/L in 24 hours',
+      'BOHB 3 or higher, or pH under 7.3: mixed DKA and HHS. Insulin 0.1 units/kg/h.',
+      'More than one third of hyperglycemic crises are mixed.'],
+    src: '2024 consensus report (Umpierrez)'
   }
 };
 
@@ -578,6 +671,8 @@ var SURVEY = { url: 'https://forms.gle/sR1fGZMmLG5kRRRLA', qr: [
   '10111010010101011001011111110',
   '10000010001101011000010001101',
   '11111110100010000101010110100'] };
+/* Conference attendance: the QR image supplied by the presenter, and the link it encodes */
+var ATTEND = { url: 'https://uci.questionpro.com/t/AclmqZBAcy7', img: 'data:image/png;base64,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' };
 var REFS = ['Umpierrez GE, et al. Hyperglycemic crises in adults with diabetes: a consensus report. Diabetes Care. 2024;47:1257-1275.',
   'American Diabetes Association. Diabetes care in the hospital: Standards of Care in Diabetes-2026. Diabetes Care. 2026;49(Suppl 1):S339-S355.',
   'Yan JW, Haas NL. Managing diabetic ketoacidosis. Ann Emerg Med. 2026;88:614-620.',
@@ -587,15 +682,17 @@ var REFS = ['Umpierrez GE, et al. Hyperglycemic crises in adults with diabetes: 
   'Mosier JM, et al. The physiologically difficult airway. West J Emerg Med. 2015;16:1109-1117.',
   'Lentz S, et al. High-risk airway management in the ED, part I. J Emerg Med. 2020;59:84-95.',
   'Kornas RL, et al. Physiologically difficult airway: Society for Airway Management. Anesth Analg. 2021;132:395-405.',
-  'Ammar A, et al. Closing the gap: DKA nomograms. Ann Pharmacother. 2026.'];
+  'Ammar A, et al. Closing the gap: DKA nomograms. Ann Pharmacother. 2026.',
+  'Griffey RT, et al. The SQuID protocol. Acad Emerg Med. 2023;30:800-808. SQuID II. 2025;32:61-71.',
+  'Long B, Lentz S, Gottlieb M. Alcoholic ketoacidosis. J Emerg Med. 2021;61:658-665.'];
 
 /* ---------- flow ---------- */
-var STEPS = ['title', 'patient', 'store', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'score', 'vote', 'walt', 'takehome', 'refs', 'survey', 'ruth'];
+var STEPS = ['title', 'patient', 'store', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'score', 'vote', 'walt', 'ruth', 'aka', 'hhs', 'takehome', 'refs', 'attend', 'survey'];
 var stepIdx = 0, snapshots = {};
 
 function go(i) {
   stepIdx = Math.max(0, Math.min(STEPS.length - 1, i));
-  var id = STEPS[stepIdx];
+  var id = STEPS[stepIdx]; travelTok++;
   typing = null; keys = {};
   if (id === 'title') return titleScreen();
   if (id === 'patient') return patientScreen();
@@ -603,6 +700,7 @@ function go(i) {
   if (id === 'score') return scoreScreen();
   if (id === 'takehome') return takehomeScreen();
   if (id === 'refs') return refsScreen();
+  if (id === 'attend') return attendScreen();
   if (id === 'survey') return surveyScreen();
   runNode(id);
 }
@@ -611,19 +709,59 @@ function next() {
   var cur = STEPS[stepIdx];
   var a = cur === 'store' ? 0 : (cur === 'score' ? 7 : (from && from.lm !== undefined ? from.lm : null));
   var b = to && to.lm !== undefined ? to.lm : null;
-  if (STEPS[stepIdx] === 'ruth') return go(STEPS.indexOf('takehome'));
-  if (STEPS[stepIdx] === 'refs') return go(STEPS.indexOf('survey'));
+  if (STEPS[stepIdx] === 'refs') return go(STEPS.indexOf('attend'));
+  if (STEPS[stepIdx] === 'attend') return go(STEPS.indexOf('survey'));
   if (STEPS[stepIdx] === 'survey') return go(0);
   if (a !== null && b !== null && b > a) {
     layout(false); sceneMode = 'trail'; main.innerHTML = ''; foot('', '');
-    travel(a, b, function () { go(stepIdx + 1); });
+    var ev = eventsOn && b === a + 1 ? EVPLAN[a] : null, target = stepIdx + 1;
+    if (ev && !ev.done) {
+      travel(a, a + 0.5, function () {
+        showEvent(ev, function () { layout(false); main.innerHTML = ''; foot('', ''); travel(a + 0.5, b, function () { go(target); }, LANDMARKS[b]); });
+      }, LANDMARKS[b]);
+    } else travel(a, b, function () { go(stepIdx + 1); });
   } else go(stepIdx + 1);
+}
+
+/* ---------- trail events: short cards between landmarks. They cost time, never the patient's course ---------- */
+var EVENTS = [
+  { id: 'beds', legs: [0], delay: 0.5, head: 'THE CHARGE NURSE FINDS YOU.', lines: [['"No beds. Your patient is in the waiting room."'], ['You lose 30 minutes.', 'r']] },
+  { id: 'hemolyzed', legs: [1], delay: 0.25, head: 'THE LAB CALLS.', lines: [['"The potassium sample was hemolyzed."'], ['A hemolyzed sample reads falsely high. You send a new one.', 'c'], ['You lose 15 minutes.', 'r']] },
+  { id: 'tube', legs: [2], delay: 0.33, head: 'THE TUBE SYSTEM IS DOWN.', lines: [['Pharmacy has to walk the next bag of potassium over from the basement.'], ['You lose 20 minutes.', 'r']] },
+  { id: 'roommate', legs: [2, 3], delay: 0, head: 'THE ROOMMATE COMES BACK.', lines: [["She brought Maya's insulin pens and her glucose log."], ['No time lost.', 'g']] },
+  { id: 'float', legs: [3, 4, 5], delay: 0, head: 'A FLOAT NURSE JOINS YOUR WAGON.', lines: [['The hourly glucose checks run on time for the rest of the shift.'], ['No time lost.', 'g']] },
+  { id: 'shift', legs: [4, 5], delay: 0.17, head: 'SHIFT CHANGE.', lines: [['The oncoming nurse has five patients and questions about all of them.'], ['You lose 10 minutes.', 'r']] },
+  { id: 'downtime', legs: [3, 4, 5], delay: 0.25, head: 'THE COMPUTERS GO DOWN.', lines: [['Paper orders. Nobody can find the paper.'], ['You lose 15 minutes.', 'r']] },
+  { id: 'icubed', legs: [6], delay: 0, head: 'THE ICU BED IS GONE.', lines: [['A sicker patient took it. Maya boards in the ED.'], ['She is still your patient. No time lost.', 'y']] }
+];
+var EVPLAN = {}, eventsOn = true;
+function planEvents() {
+  // the charge nurse on the first leg, then two more on random later legs
+  EVPLAN = {}; EVENTS.forEach(function (e) { e.done = false; });
+  EVPLAN[0] = EVENTS[0];
+  var legs = [1, 2, 3, 4, 5, 6].sort(function () { return Math.random() - 0.5; }), used = { beds: 1 }, n = 0;
+  legs.forEach(function (leg) {
+    if (n >= 2) return;
+    var can = EVENTS.filter(function (e) { return !used[e.id] && e.legs.indexOf(leg) >= 0; });
+    if (!can.length) return;
+    var e = can[Math.floor(Math.random() * can.length)]; EVPLAN[leg] = e; used[e.id] = 1; n++;
+  });
+}
+function showEvent(ev, cont) {
+  ev.done = true;
+  if (ev.delay) { S.delay += ev.delay; sfx.bad(); } else sfx.good();
+  $('bar-l').textContent = 'TRAIL EVENT';
+  main.innerHTML = '<p class="y" style="font-size:36px;margin-bottom:6px">' + esc(ev.head) + '</p>' +
+    ev.lines.map(function (l) { return '<p class="' + (l[1] || '') + '">' + esc(l[0]) + '</p>'; }).join('');
+  foot('Press SPACE to continue', '');
+  keys = { space: cont };
 }
 
 function titleScreen() {
   layout(true); bar('', ''); setMon({}); monVals = {};
   S = { ua: false, hcg: false, fluid: 'LR', glargine: false, delay: 0, lowK: 3.4, lowGlu: 170, picks: [] };
-  META = { rewinds: 0, tombs: 0 };
+  META = { rewinds: 0, tombs: 0, clouds: { white: 0, black: 0, storm: 0 } };
+  planEvents();
   main.innerHTML = '<div class="title">THE DKA<br>TRAIL</div>' +
     '<p class="center y">An emergency medicine adventure</p><p>&nbsp;</p>' +
     '<p class="center">You may:</p>' +
@@ -754,16 +892,125 @@ function choose(id, choices, ci, mod) {
       rollNum = 1 + Math.floor(Math.random() * 100);
       var acc = 0; for (var j = 0; j < outs.length; j++) { acc += outs[j].p; if (rollNum <= acc) { pick = j; break; } }
     }
-    setTimeout(function () { rollDice(rollNum, function () { outcome(id, choices, ci, pick, rollNum); }); }, 450);
+    var fin = function () { outcome(id, choices, ci, pick, rollNum); };
+    setTimeout(function () { rollDice(rollNum, NODES[id].river ? function () { crossRiver(outs[pick].tone, fin); } : fin, outs[pick].tone); }, 450);
   } else setTimeout(function () { outcome(id, choices, ci, 0, null); }, 450);
 }
-function rollDice(final, done) {
-  layout(false);
-  main.innerHTML = '<p class="center y">Rolling the dice...</p><div class="dice" id="die">--</div>';
+/* white cloud with sun: good roll. black cloud with drizzle: minor trouble. storm with lightning: anything worse */
+var STRIKE = { 2: 1, 3: 2, 4: 2, 11: 1, 12: 2 };   // frame -> 1 first frame of a strike, 2 bolt still lit
+function drawCloud(kind, f) {
+  var cv = $('cloud'); if (!cv) return false;
+  var c = cv.getContext('2d'), ox = 6, oy = 8 + [0, 0, 1, 1, 0, 0, -1, -1][f % 8], lit = kind === 'storm' ? (STRIKE[f] || 0) : 0;
+  function r(x, y, w, h, col) { c.fillStyle = col; c.fillRect(ox + x, oy + y, w, h); }
+  c.clearRect(0, 0, 56, 54);
+  if (kind === 'white') {
+    r(27, -3, 11, 11, '#ffff55');
+    var a = f % 8 < 4;
+    (a ? [[31, -7, 3, 2], [40, 1, 2, 3], [38, -5, 2, 2]] : [[32, -8, 1, 3], [40, 2, 3, 1], [39, -6, 1, 1], [25, -5, 1, 1]]).forEach(function (q) { r(q[0], q[1], q[2], q[3], '#ffff55'); });
+  }
+  if (kind !== 'white') {
+    var n = kind === 'storm' ? 9 : 5, sp = kind === 'storm' ? 4 : 2;
+    for (var i = 0; i < n; i++) {
+      var fall = (f * sp + i * 7) % 20, x = 5 + i * (kind === 'storm' ? 4 : 7) - (kind === 'storm' ? Math.floor(fall / 5) : 0);
+      r(x, 25 + fall, 1, kind === 'storm' ? 3 : 2, kind === 'storm' ? '#55ffff' : '#3399ff');
+    }
+  }
+  var fill = kind === 'white' ? '#f2f2f2' : (kind === 'black' ? '#5a5a5a' : (lit === 1 ? '#d8d8d8' : (lit ? '#8a8a8a' : '#444444')));
+  var body = [[12, 4, 12, 4], [8, 8, 22, 4], [24, 6, 10, 4], [4, 12, 34, 4], [2, 16, 40, 6], [6, 22, 32, 2]];
+  body.forEach(function (q) { r(q[0] - 1, q[1] - 1, q[2] + 2, q[3] + 2, kind === 'storm' && !lit ? '#777777' : '#aaaaaa'); });
+  body.forEach(function (q) { r(q[0], q[1], q[2], q[3], fill); });
+  if (kind === 'white') { r(13, 6, 8, 2, '#ffffff'); r(9, 12, 12, 2, '#ffffff'); }
+  else { r(6, 19, 30, 2, kind === 'black' ? '#444444' : (lit ? '#777777' : '#2c2c2c')); }
+  if (lit) [[22, 25, 5, 3], [19, 28, 6, 2], [21, 30, 5, 2], [18, 32, 5, 3], [16, 35, 4, 3], [14, 38, 3, 3]].forEach(function (q) { r(q[0], q[1], q[2], q[3], lit === 1 ? '#ffffff' : '#ffff55'); });
+  return true;
+}
+/* ---------- the river crossing: the wagon floats across, tips, or capsizes, by the roll ---------- */
+function drawRiver(rc, kind, f) {
+  var real = ctx, W = 456, L = 114, R = 342; ctx = rc;
+  function cl(v) { return Math.max(0, Math.min(1, v)); }
+  px(0, 0, W, 104, '#000');
+  [8, 160, 290, 392].forEach(function (hx) { px(hx, 44, 60, 22, '#003300'); px(hx + 12, 36, 34, 8, '#003300'); });
+  px(0, 66, L, 3, '#55ff55'); px(0, 69, L, 35, '#002200'); px(R, 66, W - R, 3, '#55ff55'); px(R, 69, W - R, 35, '#002200');
+  px(L, 68, R - L, 36, '#3355ff');
+  var x, rot = 0, sink = 0, tip = 0;
+  if (kind === 2) { x = 26 + 180 * cl(f / 0.5); tip = cl((f - 0.5) / 0.3); rot = 1.75 * tip; sink = 10 * tip; }
+  else { x = 26 + (kind === 0 ? 362 : 352) * f; if (kind === 1) { tip = Math.sin(Math.PI * cl((f - 0.4) / 0.32)); rot = -0.3 * tip; } }
+  var mid = x + 27, wet = mid > L && mid < R, dy = wet ? 6 + sink + (kind === 2 && tip >= 1 ? 0 : Math.round(Math.sin(f * 44))) : 0;
+  var moving = f < 1 && !(kind === 2 && tip > 0);
+  ctx.save(); ctx.translate(x + 22, 52 + dy); ctx.rotate(rot); ctx.translate(-(x + 22), -52); drawWagon(Math.round(x), moving); ctx.restore();
+  px(L, 76, R - L, 28, '#3355ff');
+  for (var w = 0; w < 21; w++) px(L + 4 + ((w * 11 + Math.floor(f * 70)) % (R - L - 12)), 72 + (w % 3) * 10, 6, 1, '#55ffff');
+  if (wet && moving) { px(x - 10, 70, 8, 1, '#f2f2f2'); px(x - 24, 73, 11, 1, '#f2f2f2'); px(x - 14, 76, 6, 1, '#f2f2f2'); }
+  if (kind === 1 && f > 0.52) { var cx = Math.min(R - 12, x + 30 + (f - 0.52) * 60); px(cx, 67 + Math.round(Math.sin(f * 30)), 9, 7, '#aa5500'); px(cx + 2, 69 + Math.round(Math.sin(f * 30)), 5, 1, '#ffff55'); }
+  if (kind === 2 && tip > 0) {
+    var d = (f - 0.5) * 70;
+    px(Math.min(R - 12, x + 40 + d), 68, 9, 6, '#aa5500'); px(Math.max(L + 2, x - 6 - d * 0.6), 69, 7, 5, '#f2f2f2');
+    for (var b = 0; b < 5; b++) { var up = (f * 90 + b * 9) % 26; px(x + 14 + b * 5, 62 - up, 2, 2, '#55ffff'); }
+  }
+  ctx = real;
+  return { wet: wet, tip: tip };
+}
+function crossRiver(toneName, done) {
+  var kind = toneName === 'good' ? 0 : (toneName === 'ok' ? 1 : 2);
+  layout(true);
+  main.innerHTML = '<p class="center y">Crossing the pH River...</p><canvas id="river" width="456" height="104"></canvas><p class="center" id="rvr">&nbsp;</p>';
   foot('', '');
+  var cv = $('river'), rc = cv.getContext('2d'), tok = ++travelTok, t0 = null, dur = 2700, over = false, splashed = false, tipped = false;
+  function end() { if (over) return; over = true; if (tok === travelTok && $('river') === cv) done(); }
+  function frame(ts) {
+    if (over || tok !== travelTok || $('river') !== cv) return;
+    if (!t0) t0 = ts;
+    var f = Math.min(1, (ts - t0) / dur), st = drawRiver(rc, kind, f);
+    wheel++; if (wheel % 6 === 0 && f < 1 && !(kind === 2 && st.tip > 0)) sfx.step();
+    if (st.wet && !splashed) { splashed = true; sfx.splash(); }
+    if (st.tip > 0 && !tipped) { tipped = true; if (kind === 2) sfx.capsize(); else sfx.wobble(); }
+    if (f < 1) return requestAnimationFrame(frame);
+    var r = $('rvr');
+    r.className = 'center ' + ['g', 'y', 'r'][kind];
+    r.textContent = ['The wagon floats across.', 'The wagon tips and a crate floats away. You reach the far bank.', 'The wagon capsizes.'][kind];
+    setTimeout(end, kind === 2 ? 900 : 700);
+  }
+  keys = { space: end };
+  requestAnimationFrame(frame);
+}
+
+function miniCloud(cv, kind) {
+  var c = cv.getContext('2d');
+  function r(x, y, w, h, col) { c.fillStyle = col; c.fillRect(2 + x, y - 2, w, h); }
+  var body = [[12, 4, 12, 4], [8, 8, 22, 4], [24, 6, 10, 4], [4, 12, 34, 4], [2, 16, 40, 6], [6, 22, 32, 2]];
+  body.forEach(function (q) { r(q[0] - 1, q[1] - 1, q[2] + 2, q[3] + 2, '#aaaaaa'); });
+  body.forEach(function (q) { r(q[0], q[1], q[2], q[3], kind === 'white' ? '#f2f2f2' : (kind === 'black' ? '#5a5a5a' : '#444444')); });
+  if (kind === 'storm') [[23, 12, 5, 4], [20, 16, 6, 3], [22, 19, 5, 3], [19, 22, 5, 4], [17, 26, 4, 4]].forEach(function (q) { r(q[0], q[1], q[2], q[3], '#ffff55'); });
+}
+function rollDice(final, done, toneName) {
+  layout(false);
+  main.innerHTML = '<p class="center y">Rolling the dice...</p><div class="dicerow"><div class="dice" id="die">--<canvas id="cloud" width="56" height="54"></canvas></div></div>';
+  foot('', '');
+  var die = $('die'), num = document.createTextNode('--'); die.replaceChild(num, die.firstChild);
+  var kind = toneName === 'good' ? 'white' : (toneName === 'ok' ? 'black' : 'storm');
+  function weather() {
+    var cv = $('cloud'), f = 0, last = kind === 'storm' ? 21 : 14, over = false;
+    function calm() { main.style.background = ''; main.style.transform = ''; }
+    function end() { if (over) return; over = true; clearInterval(w); calm(); if ($('cloud') === cv) done(); }
+    drawCloud(kind, 0); cv.className = 'in'; META.clouds[kind]++;
+    if (kind === 'white') sfx.chime(); else if (kind === 'black') sfx.drizzle(); else { sfx.rain(); sfx.thunder(0.16); sfx.thunder(0.88); }
+    var w = setInterval(function () {
+      f++;
+      if ($('cloud') !== cv) { over = true; clearInterval(w); calm(); return; }   // the screen was changed under us
+      drawCloud(kind, f);
+      if (kind === 'storm') {
+        var hit = STRIKE[f];
+        main.style.background = hit === 1 ? '#2b2b2b' : '';
+        main.style.transform = hit === 1 ? 'translate(3px, -2px)' : (STRIKE[f - 1] === 1 ? 'translate(-2px, 2px)' : '');
+      }
+      if (f >= last) end();
+    }, 80);
+    keys = { space: end };
+  }
   var n = 0, t = setInterval(function () {
-    n++; $('die').textContent = 1 + Math.floor(Math.random() * 100); sfx.roll();
-    if (n > 16) { clearInterval(t); $('die').textContent = final; setTimeout(done, 650); }
+    if ($('die') !== die) { clearInterval(t); return; }
+    n++; num.nodeValue = 1 + Math.floor(Math.random() * 100); sfx.roll();
+    if (n > 16) { clearInterval(t); num.nodeValue = final; weather(); }
   }, 70);
 }
 
@@ -825,7 +1072,7 @@ function nursePrompt(id) {
 function teach(id) {
   var N = NODES[id], T = N.teach;
   layout(true);
-  var h = '<div class="teach"><h2>WHAT THE TRAIL TEACHES: ' + esc(N.title) + '</h2><p class="ans">Trail guide says: ' + esc(T.ans) + '</p>';
+  var h = '<div class="teach"><h2>WHAT THE TRAIL TEACHES: ' + esc(T.topic || N.title) + '</h2><p class="ans">Trail guide says: ' + esc(T.ans) + '</p>';
   T.b.forEach(function (b) {
     var sub = b.indexOf('  ') === 0;
     h += '<p class="b' + (sub ? ' sub' : '') + '">' + (sub ? '- ' : '* ') + esc(b.trim()) + '</p>';
@@ -839,19 +1086,21 @@ function scoreScreen() {
   layout(false); sceneMode = 'trail'; cam = 7 * GAP; sceneLabel = 'Gap Closure Pass'; drawScene(false);
   bar('TRAIL COMPLETE', hourLabel(11));
   var t = 11 + S.delay, hh = Math.floor(t), mm = Math.round((t - hh) * 60);
-  var rating = (META.tombs === 0 && S.delay <= 1 && S.lowK >= 3.3 && S.lowGlu >= 70) ? 'Trail guide' : (META.tombs <= 1 && S.delay <= 4 ? 'Seasoned traveler' : 'Greenhorn');
+  var C = META.clouds, rolls = C.white + C.black + C.storm;
+  var rating = (C.storm === 0 && C.white > 0) ? 'White cloud' : (C.storm > 0 && C.storm >= C.white ? 'Black cloud' : 'Grey cloud');
   var h = '<p class="y">Maya has reached Gap Closure Pass.</p><table class="score">' +
     '<tr><td class="g">DKA resolved at</td><td>hour ' + hh + ':' + (mm < 10 ? '0' : '') + mm + '</td></tr>' +
     '<tr><td class="g">Hours lost to detours</td><td>' + (Math.round(S.delay * 10) / 10) + '</td></tr>' +
     '<tr><td class="g">Lowest potassium</td><td>' + S.lowK.toFixed(1) + '</td></tr>' +
     '<tr><td class="g">Lowest glucose</td><td>' + S.lowGlu + '</td></tr>' +
-    '<tr><td class="g">Rewinds</td><td>' + META.rewinds + '</td></tr>' +
-    '<tr><td class="g">Tombstones</td><td>' + META.tombs + '</td></tr>' +
+    '<tr><td class="g">Rewinds / tombstones</td><td>' + META.rewinds + ' / ' + META.tombs + '</td></tr>' +
+    '<tr><td class="g">Clouds on this shift</td><td>' + ['white', 'black', 'storm'].map(function (k) { return '<canvas class="mc" data-k="' + k + '" width="46" height="28"></canvas><span class="mcn">' + C[k] + '</span>'; }).join('') + '</td></tr>' +
     '<tr><td class="g">Urinalysis at triage</td><td>' + (S.ua ? 'sent' : '<span class="r">never sent</span>') + '</td></tr>' +
     '<tr><td class="g">Pregnancy test</td><td>' + (S.hcg ? 'sent' : '<span class="r">never sent</span>') + '</td></tr>' +
     '<tr><td class="g">Home glargine overnight</td><td>' + (S.glargine ? 'given' : 'held') + '</td></tr></table>' +
-    '<p class="y" style="margin-top:8px">Your rank: ' + rating + '</p>';
+    '<p class="y" style="margin-top:8px">Your shift: ' + rating + (rolls ? '' : ' (no dice rolled)') + '</p>';
   main.innerHTML = h; foot('Press SPACE to continue', '');
+  [].forEach.call(main.querySelectorAll('.mc'), function (cv) { miniCloud(cv, cv.getAttribute('data-k')); });
   keys = { space: function () { next(); } };
 }
 
@@ -868,7 +1117,17 @@ function refsScreen() {
   var h = '<div class="teach"><h2>REFERENCES</h2>';
   REFS.forEach(function (t) { h += '<p class="b" style="font-size:24px;margin-bottom:5px">* ' + esc(t) + '</p>'; });
   h += '</div>';
-  main.innerHTML = h; foot('Press SPACE for the survey', '');
+  main.innerHTML = h; foot('Press SPACE for attendance', '');
+  keys = { space: function () { go(STEPS.indexOf('attend')); } };
+}
+function attendScreen() {
+  layout(true); bar('ATTENDANCE', ''); setMon({}); monVals = {};
+  var shown = ATTEND.url.replace('https://', '');
+  main.innerHTML = '<div class="teach"><h2>CONFERENCE ATTENDANCE</h2><div class="sv" style="justify-content:center;gap:24px;margin-top:10px">' +
+    '<img alt="" src="local/attendance_humor.png" style="display:block;width:444px;height:444px;position:relative;z-index:2" onerror="this.style.display=\'none\'">' +
+    '<img id="qr" alt="Attendance QR code" src="' + ATTEND.img + '" style="width:370px;height:370px;padding:37px;background:#fff;box-sizing:content-box;image-rendering:auto"></div>' +
+    '<p class="center dim" style="font-size:23px;margin-top:8px"><a href="' + ATTEND.url + '" target="_blank" rel="noopener" style="color:#55ffff;text-decoration:none">' + shown + '</a></p></div>';
+  foot('Press SPACE for the trail survey', '');
   keys = { space: function () { go(STEPS.indexOf('survey')); } };
 }
 function surveyScreen() {
@@ -897,6 +1156,7 @@ window.addEventListener('keydown', function (e) {
 });
 function press(c, shift, alt) {
   if (c === 'KeyM' && !keys.code) { muted = !muted; return; }
+  if (c === 'KeyE' && !keys.code) { eventsOn = !eventsOn; var fr = $('foot-r'), was = fr.innerHTML; fr.textContent = 'Trail events: ' + (eventsOn ? 'on' : 'off'); setTimeout(function () { if (fr.textContent.indexOf('Trail events:') === 0) fr.innerHTML = was; }, 1200); return; }
   if (c === 'BracketRight') { main.onclick = null; return go(stepIdx + 1); }
   if (c === 'BracketLeft') { main.onclick = null; return go(stepIdx - 1); }
   if (c === 'Space' || c === 'Enter') {
