@@ -426,7 +426,7 @@ NODES.n6 = {
   teach: {
     ans: 'Insulin 0.05 units/kg/h. Add D5 at 150 mL/h',
     b: ['Insulin is treating the ketones, not the glucose.',
-      'Glucose normalizes in 4 to 8 hours. Ketoacidosis takes longer.',
+      'Glucose falls below 250 in 4 to 8 hours. Ketoacidosis takes longer.',
       'At glucose under 250:',
       '  Add D5 or D10',
       '  Reduce insulin to 0.05 units/kg/h',
@@ -511,8 +511,8 @@ NODES.vote = {
   teach: {
     ans: 'Age 19, pH 7.26, bicarbonate 16, vomiting has stopped',
     b: ['SQuID protocol (subcutaneous insulin in DKA): an ED protocol for mild or moderate, uncomplicated DKA.',
-      '  Glargine right away',
-      '  Rapid-acting insulin under the skin, re-dosed with a glucose check every 2 hours',
+      '  Lispro under the skin every 2 hours: 0.2 units/kg, then 0.1 once glucose is under 250',
+      '  Glargine when the gap closes. Some give it at the start',
       '  No drip, no ICU',
       'Not for: pregnancy, kidney failure, heart failure, SGLT2 inhibitor DKA, severe DKA.',
       'ICU for: severe DKA, altered mental status, a serious precipitant.',
@@ -576,14 +576,14 @@ NODES.ruth = {
 
 NODES.aka = {
   lm: 11, hour: 0.5, title: 'BONUS: WHISKEY CREEK', noDelay: true,
-  mon: function () { return { HR: '118', BP: '104/66', RR: '26', T: '37.1', GLU: '92', K: '3.3', pH: '7.21', HCO3: '12', BOHB: '6.4' }; },
+  mon: function () { return { HR: '118', BP: '104/66', RR: '26', T: '37.1', GLU: '92', K: '3.6', pH: '7.21', HCO3: '12', BOHB: '6.4' }; },
   intro: ['Dale, 47. Drinks a fifth of whiskey a day. No diabetes.',
     'His last drink was two days ago. He has been vomiting since and has not eaten.',
     'HR 118, BP 104/66, RR 26, afebrile, SpO2 98%. Diffuse abdominal tenderness.'],
-  text: 'Glucose 92. Bicarbonate 12, anion gap 32, venous pH 7.21. BOHB 6.4. Lactate 3.1. Ethanol undetectable. Osmolar gap 6. Potassium 3.3, magnesium 1.3. What is the best next step?',
+  text: 'Glucose 92. Bicarbonate 12, anion gap 32, venous pH 7.21. BOHB 6.4. Lactate 3.1. Ethanol undetectable. Osmolar gap 6. Potassium 3.6, magnesium 1.3. What is the best next step?',
   choices: [
     { t: 'Normal saline 1 L bolus. Insulin 0.1 units/kg/h', o: [{ tone: 'bad', lowGlu: 38, mon: { GLU: '38', K: '2.8' }, alarm: ['GLU', 'K'], text: 'Hour 1: glucose 38, potassium 2.8. He seizes. He never needed insulin.' }] },
-    { t: 'Thiamine 100 mg IV. D5 normal saline with potassium. Magnesium', o: [{ tone: 'good', mon: { HR: '96', GLU: '128', K: '3.8', pH: '7.33', HCO3: '19', BOHB: '1.6' }, text: 'Hour 6: BOHB 1.6, bicarbonate 19. He is asking for a sandwich. Lipase and the withdrawal scale are next.' }] },
+    { t: 'Thiamine 200 mg IV. D5 normal saline with potassium. Magnesium', o: [{ tone: 'good', mon: { HR: '96', GLU: '128', K: '3.8', pH: '7.33', HCO3: '19', BOHB: '1.6' }, text: 'Hour 6: BOHB 1.6, bicarbonate 19. He is asking for a sandwich. Lipase and the withdrawal scale are next.' }] },
     { t: 'Normal saline 2 L. Recheck in 2 hours', o: [{ tone: 'ok', mon: { HR: '104', GLU: '61', BOHB: '5.6' }, alarm: ['GLU'], text: 'Hour 2: glucose 61, BOHB 5.6. Saline fixed the volume. Without dextrose the ketones keep coming.' }] },
     { t: 'Fomepizole. Call nephrology for dialysis', o: [{ tone: 'bad', text: 'An osmolar gap of 6 and a BOHB of 6.4 explain the acidosis. Nephrology is unimpressed. You lose 1 hour.' }] }
   ],
@@ -625,7 +625,7 @@ NODES.hhs = {
       '  Glucose down no faster than 90 to 120 mg/dL per hour',
       '  Sodium down no more than 10 mmol/L in 24 hours',
       'BOHB 3 or higher, or pH under 7.3: mixed DKA and HHS. Insulin 0.1 units/kg/h.',
-      'More than one third of hyperglycemic crises are mixed.'],
+      'DKA and HHS overlap in more than one third of hyperglycemic crises.'],
     src: '2024 consensus report (Umpierrez)'
   }
 };
