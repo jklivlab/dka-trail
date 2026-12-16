@@ -360,8 +360,9 @@ NODES.n4 = {
     b: ['Regular insulin 0.1 units/kg/h IV. No routine bolus.',
       'Potassium in the fluids once it is under 5 and she is making urine. Target 4 to 5.',
       'About half of patients become hypokalemic during treatment despite replacement. Recheck at 2 hours, then every 4.',
-      'Continue home basal insulin at the usual dose during the drip.'],
-    src: '2024 consensus report (Umpierrez); Yan & Haas, Ann Emerg Med 2026; Ammar, Ann Pharmacother 2026'
+      'Can continue home basal insulin at the usual dose during the drip.',
+      '  Less rebound: glucose over 180 after the drip in 33% with early glargine, 94% without (Hsia 2012: 61 inpatients on insulin drips, not all DKA)'],
+    src: '2024 consensus report (Umpierrez); Yan & Haas, Ann Emerg Med 2026; Ammar, Ann Pharmacother 2026; Hsia, J Clin Endocrinol Metab 2012'
   }
 };
 
@@ -510,7 +511,11 @@ NODES.vote = {
   ],
   teach: {
     ans: 'Age 19, pH 7.26, bicarbonate 16, vomiting has stopped',
-    b: ['SQuID protocol (subcutaneous insulin in DKA): an ED protocol for mild or moderate, uncomplicated DKA.',
+    b: ['Grade DKA by the worst of pH, bicarbonate and mental status:',
+      '  Mild: pH 7.25 to 7.30, or bicarbonate 15 to 18. Alert',
+      '  Moderate: pH 7.0 to 7.25, or bicarbonate 10 to under 15. Alert or drowsy',
+      '  Severe: pH under 7.0, or bicarbonate under 10. Stupor or coma',
+      'SQuID protocol (subcutaneous insulin in DKA): an ED protocol for mild or moderate, uncomplicated DKA.',
       '  Lispro under the skin every 2 hours: 0.2 units/kg, then 0.1 once glucose is under 250',
       '  Glargine when the gap closes. Some give it at the start',
       '  No drip, no ICU',
@@ -683,6 +688,7 @@ var REFS = ['Umpierrez GE, et al. Hyperglycemic crises in adults with diabetes: 
   'Lentz S, et al. High-risk airway management in the ED, part I. J Emerg Med. 2020;59:84-95.',
   'Kornas RL, et al. Physiologically difficult airway: Society for Airway Management. Anesth Analg. 2021;132:395-405.',
   'Ammar A, et al. Closing the gap: DKA nomograms. Ann Pharmacother. 2026.',
+  'Hsia E, et al. Glargine during IV insulin infusion. J Clin Endocrinol Metab. 2012;97:3132-3137.',
   'Griffey RT, et al. The SQuID protocol. Acad Emerg Med. 2023;30:800-808. SQuID II. 2025;32:61-71.',
   'Long B, Lentz S, Gottlieb M. Alcoholic ketoacidosis. J Emerg Med. 2021;61:658-665.'];
 
@@ -1115,7 +1121,7 @@ function takehomeScreen() {
 function refsScreen() {
   layout(true); bar('REFERENCES', '');
   var h = '<div class="teach"><h2>REFERENCES</h2>';
-  REFS.forEach(function (t) { h += '<p class="b" style="font-size:24px;margin-bottom:5px">* ' + esc(t) + '</p>'; });
+  REFS.forEach(function (t) { h += '<p class="b" style="font-size:24px;margin-bottom:2px">* ' + esc(t) + '</p>'; });
   h += '</div>';
   main.innerHTML = h; foot('Press SPACE for attendance', '');
   keys = { space: function () { go(STEPS.indexOf('attend')); } };
