@@ -49,6 +49,8 @@
   .sv a { color: #55ffff; text-decoration: none; }
   body.touch .sv a { text-decoration: underline; }
   #qr { display: block; width: 444px; height: 444px; image-rendering: pixelated; position: relative; z-index: 2; }
+  .teach .intro { position: absolute; left: 22px; right: 22px; bottom: 112px; font-size: 21px; line-height: 1.1; color: #cfcfcf; }
+  .teach .intro p { margin: 0 0 3px; padding-left: 20px; text-indent: -20px; } .teach .intro p.y { padding-left: 0; text-indent: 0; }
   .teach .src { position: absolute; left: 22px; right: 22px; bottom: 38px; font-size: 23px; color: #cfcfcf; }
   .shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; margin: 6px 0 8px; }
   .item { cursor: pointer; padding: 0 6px; border: 1px solid #333; }
@@ -824,12 +826,15 @@ function storeScreen() {
   render();
 }
 function storeTeach() {
-  var h = '<div class="teach"><h2>WHAT THE TRAIL TEACHES: FIRST ORDERS</h2><p class="ans">The six highest-yield tests in this case:';
+  var h = '<div class="teach"><h2>WHAT THE TRAIL TEACHES: FIRST ORDERS</h2><p class="ans">The six highest-yield tests in this case: ';
   h += KEY_TESTS.map(function (t) { return (S.picks.indexOf(t) >= 0 ? '<span class="g">' : '<span class="r">') + esc(t) + '</span>'; }).join(', ') + '</p>';
   ['DKA is three things together:', '  Glucose 200 or higher, or known diabetes', '  BOHB 3 mmol/L or higher', '  pH under 7.3, or bicarbonate under 18',
     'A venous gas is enough. Venous pH runs about 0.03 below arterial.', 'Fever is not part of DKA. A white count of 19,000 can be.'].forEach(function (b) {
     h += '<p class="b' + (b.indexOf('  ') === 0 ? ' sub' : '') + '">' + (b.indexOf('  ') === 0 ? '- ' : '* ') + esc(b.trim()) + '</p>';
   });
+  h += '<div class="intro"><p class="y">Intro to the sources:</p>' +
+    '<p>* 2024 consensus report: five diabetes societies, US and European, including the ADA. The current standard for adult DKA and HHS. Much of it rests on observational data and expert agreement.</p>' +
+    '<p>* ADA Standards of Care 2026: the yearly US diabetes guideline. Its hospital section mostly follows the consensus on DKA.</p></div>';
   h += '<p class="src">2024 consensus report (Umpierrez); ADA Standards of Care 2026; UpToDate (Hirsch); CorePendium (Nahn); EMCrit (Farkas)</p></div>';
   main.innerHTML = h; foot('Press SPACE to continue', 'R: back to the store');
   keys = { space: function () { next(); }, r: function () { META.rewinds++; go(stepIdx); } };
